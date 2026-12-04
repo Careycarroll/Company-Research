@@ -16,6 +16,56 @@ enum class RoomId {
     POSING
 }
 
+@Serializable
+enum class ResourceType(val label: String) {
+    CHALK("Chalk"),
+    PLATES("Plates"),
+    PROTEIN("Protein"),
+    TROPHY_SHARDS("Trophy Shards")
+}
+
+@Serializable
+enum class BuyAmount(val label: String, val count: Int) {
+    X1("1x", 1),
+    X10("10x", 10),
+    MAX("Max", Int.MAX_VALUE)
+}
+
+@Serializable
+enum class ClubTier(
+    val displayName: String,
+    val baseMultiplier: Double,
+    val promotionGateCash: BigNum,
+    val trophyShardReward: Int
+) {
+    COLLEGE_REC(
+        displayName = "College Rec Center",
+        baseMultiplier = 1.0,
+        promotionGateCash = BigNum.of(100_000.0),
+        trophyShardReward = 5
+    ),
+    PRO_FACILITY(
+        displayName = "Pro Training Facility",
+        baseMultiplier = 5.0,
+        promotionGateCash = BigNum.of(5_000_000.0),
+        trophyShardReward = 15
+    ),
+    METRO_CLUB(
+        displayName = "Metro Athletic Club",
+        baseMultiplier = 25.0,
+        promotionGateCash = BigNum.of(250_000_000.0),
+        trophyShardReward = 40
+    ),
+    APEX_MEGA_CLUB(
+        displayName = "Apex Mega-Club",
+        baseMultiplier = 100.0,
+        promotionGateCash = BigNum.ZERO,
+        trophyShardReward = 0
+    );
+
+    fun next(): ClubTier? = entries.getOrNull(ordinal + 1)
+}
+
 data class RoomDef(
     val id: RoomId,
     val name: String,
@@ -25,7 +75,8 @@ data class RoomDef(
     val levelCostGrowth: Double,
     val baseCashPerCycle: BigNum,
     val baseCycleSeconds: Double,
-    val baseTapCash: BigNum
+    val baseTapCash: BigNum,
+    val dropResource: ResourceType
 )
 
 enum class UpgradeKind {
@@ -55,7 +106,8 @@ data class GymBroDef(
     val hypeLine: String,
     val recruitCost: BigNum,
     val speedMultiplier: Double,
-    val yieldMultiplier: Double
+    val yieldMultiplier: Double,
+    val starResource: ResourceType
 )
 
 data class SkillDef(
@@ -64,7 +116,26 @@ data class SkillDef(
     val description: String,
     val durationSeconds: Double,
     val cooldownSeconds: Double,
-    val rateMultiplier: Double
+    val rateMultiplier: Double,
+    val instantBurstCycles: Int = 0
+)
+
+enum class PerkKind {
+    STARTING_CASH,
+    CLUB_YIELD,
+    TAP_POWER,
+    COOLDOWN_RECOVERY
+}
+
+data class PerkDef(
+    val id: String,
+    val name: String,
+    val description: String,
+    val kind: PerkKind,
+    val baseCardCost: Int,
+    val costStep: Int,
+    val effectPerLevel: Double,
+    val maxLevel: Int = 20
 )
 
 object GameConfig {
@@ -78,7 +149,8 @@ object GameConfig {
             levelCostGrowth = 1.15,
             baseCashPerCycle = BigNum.of(4.0),
             baseCycleSeconds = 2.0,
-            baseTapCash = BigNum.of(1.0)
+            baseTapCash = BigNum.of(1.0),
+            dropResource = ResourceType.CHALK
         ),
         RoomDef(
             id = RoomId.CARDIO,
@@ -89,7 +161,8 @@ object GameConfig {
             levelCostGrowth = 1.16,
             baseCashPerCycle = BigNum.of(18.0),
             baseCycleSeconds = 2.4,
-            baseTapCash = BigNum.of(4.0)
+            baseTapCash = BigNum.of(4.0),
+            dropResource = ResourceType.CHALK
         ),
         RoomDef(
             id = RoomId.CYCLE,
@@ -100,7 +173,8 @@ object GameConfig {
             levelCostGrowth = 1.16,
             baseCashPerCycle = BigNum.of(75.0),
             baseCycleSeconds = 2.2,
-            baseTapCash = BigNum.of(15.0)
+            baseTapCash = BigNum.of(15.0),
+            dropResource = ResourceType.PROTEIN
         ),
         RoomDef(
             id = RoomId.DUMBBELL,
@@ -111,7 +185,8 @@ object GameConfig {
             levelCostGrowth = 1.17,
             baseCashPerCycle = BigNum.of(320.0),
             baseCycleSeconds = 2.8,
-            baseTapCash = BigNum.of(55.0)
+            baseTapCash = BigNum.of(55.0),
+            dropResource = ResourceType.PLATES
         ),
         RoomDef(
             id = RoomId.HEAVY_LIFT,
@@ -122,7 +197,8 @@ object GameConfig {
             levelCostGrowth = 1.17,
             baseCashPerCycle = BigNum.of(1_450.0),
             baseCycleSeconds = 3.2,
-            baseTapCash = BigNum.of(220.0)
+            baseTapCash = BigNum.of(220.0),
+            dropResource = ResourceType.PLATES
         ),
         RoomDef(
             id = RoomId.YOGA,
@@ -133,7 +209,8 @@ object GameConfig {
             levelCostGrowth = 1.18,
             baseCashPerCycle = BigNum.of(6_800.0),
             baseCycleSeconds = 3.0,
-            baseTapCash = BigNum.of(900.0)
+            baseTapCash = BigNum.of(900.0),
+            dropResource = ResourceType.PROTEIN
         ),
         RoomDef(
             id = RoomId.POOL,
@@ -144,7 +221,8 @@ object GameConfig {
             levelCostGrowth = 1.18,
             baseCashPerCycle = BigNum.of(34_000.0),
             baseCycleSeconds = 3.5,
-            baseTapCash = BigNum.of(4_000.0)
+            baseTapCash = BigNum.of(4_000.0),
+            dropResource = ResourceType.PROTEIN
         ),
         RoomDef(
             id = RoomId.SAUNA,
@@ -155,7 +233,8 @@ object GameConfig {
             levelCostGrowth = 1.19,
             baseCashPerCycle = BigNum.of(175_000.0),
             baseCycleSeconds = 4.0,
-            baseTapCash = BigNum.of(18_000.0)
+            baseTapCash = BigNum.of(18_000.0),
+            dropResource = ResourceType.CHALK
         ),
         RoomDef(
             id = RoomId.POSING,
@@ -166,7 +245,8 @@ object GameConfig {
             levelCostGrowth = 1.20,
             baseCashPerCycle = BigNum.of(950_000.0),
             baseCycleSeconds = 4.5,
-            baseTapCash = BigNum.of(85_000.0)
+            baseTapCash = BigNum.of(85_000.0),
+            dropResource = ResourceType.PLATES
         )
     )
 
@@ -261,7 +341,8 @@ object GameConfig {
             hypeLine = "FLOOR IS SPOTLESS!",
             recruitCost = BigNum.of(150.0),
             speedMultiplier = 1.25,
-            yieldMultiplier = 1.50
+            yieldMultiplier = 1.50,
+            starResource = ResourceType.CHALK
         ),
         GymBroDef(
             id = "bro_cardio",
@@ -271,7 +352,8 @@ object GameConfig {
             hypeLine = "NO DAYS OFF!",
             recruitCost = BigNum.of(900.0),
             speedMultiplier = 1.30,
-            yieldMultiplier = 1.50
+            yieldMultiplier = 1.50,
+            starResource = ResourceType.CHALK
         ),
         GymBroDef(
             id = "bro_chad",
@@ -281,7 +363,8 @@ object GameConfig {
             hypeLine = "LIGHTWEIGHT BABY!",
             recruitCost = BigNum.of(28_000.0),
             speedMultiplier = 1.35,
-            yieldMultiplier = 1.75
+            yieldMultiplier = 1.75,
+            starResource = ResourceType.PLATES
         )
     )
 
@@ -305,12 +388,70 @@ object GameConfig {
             durationSeconds = 10.0,
             cooldownSeconds = 75.0,
             rateMultiplier = 3.0
+        ),
+        SkillDef(
+            id = "drop_set",
+            name = "Drop Set",
+            description = "Instantly complete 3 cycles in all unlocked rooms",
+            durationSeconds = 0.0,
+            cooldownSeconds = 60.0,
+            rateMultiplier = 1.0,
+            instantBurstCycles = 3
         )
     )
 
     private val skillById = skills.associateBy { it.id }
 
     fun skillDef(id: String): SkillDef? = skillById[id]
+
+    val franchisePerks: List<PerkDef> = listOf(
+        PerkDef(
+            id = "perk_club_yield",
+            name = "Franchise Brand",
+            description = "+25% club revenue per level",
+            kind = PerkKind.CLUB_YIELD,
+            baseCardCost = 2,
+            costStep = 2,
+            effectPerLevel = 0.25
+        ),
+        PerkDef(
+            id = "perk_seed_cash",
+            name = "Seed Capital",
+            description = "Start every run with +$150 cash per level",
+            kind = PerkKind.STARTING_CASH,
+            baseCardCost = 1,
+            costStep = 1,
+            effectPerLevel = 150.0
+        ),
+        PerkDef(
+            id = "perk_tap_power",
+            name = "Explosive Reps",
+            description = "+50% tap cash per level",
+            kind = PerkKind.TAP_POWER,
+            baseCardCost = 2,
+            costStep = 2,
+            effectPerLevel = 0.50
+        ),
+        PerkDef(
+            id = "perk_cooldown",
+            name = "Active Recovery",
+            description = "+15% skill cooldown speed per level",
+            kind = PerkKind.COOLDOWN_RECOVERY,
+            baseCardCost = 3,
+            costStep = 3,
+            effectPerLevel = 0.15,
+            maxLevel = 10
+        )
+    )
+
+    private val perkById = franchisePerks.associateBy { it.id }
+
+    fun perkDef(id: String): PerkDef? = perkById[id]
+
+    fun perkCardCost(def: PerkDef, currentLevel: Int): Int =
+        def.baseCardCost + (currentLevel * def.costStep)
+
+    fun broStarCost(currentStars: Int): Int = 5 * (currentStars + 1)
 
     fun roomLevelCost(def: RoomDef, currentLevel: Int): BigNum {
         return def.baseLevelCost * def.levelCostGrowth.pow((currentLevel - 1).coerceAtLeast(0))

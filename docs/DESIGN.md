@@ -39,8 +39,14 @@ Instead of mining ore nodes on numbered floors, the player trains and upgrades a
 - **Currencies:**
   - Primary: *Cash / Rep Points*
   - Secondary / Drops: *Chalk*, *Plates*, *Protein*, *Trophy Shards*
-- **Prestige ("Franchise Expansion"):**
-  - Open a bigger club location, resetting room levels while keeping permanent **PR Cards**, **Gym Bro Stars**, and **Skill Tree** perks.
+- **Two-Tier Meta-Progression (Prestige + Club Tiers / Worlds):**
+  - **Tier 1 Prestige — Training Block Reset:** Resets cash, room unlocks/levels, and standard upgrades to earn **PR Cards** (spent on permanent **Franchise Perks**). Keeps PR Cards, Franchise Perks, Gym Bro Stars, and current Club Tier.
+  - **Tier 2 Prestige — Club Tiers (Worlds):** Promote to a bigger gym once the tier's valuation gate is met:
+    1. **College Rec Center** (`1x` base)
+    2. **Pro Training Facility** (`5x` base)
+    3. **Metro Athletic Club** (`25x` base)
+    4. **Apex Mega-Club** (`100x` base)
+    World promotion resets Tier 1 PR Cards and Franchise Perks while awarding permanent **Trophy Shards** and keeping **Gym Bro Stars**.
 
 ---
 

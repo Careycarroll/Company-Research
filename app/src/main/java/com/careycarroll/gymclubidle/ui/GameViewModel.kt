@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.careycarroll.gymclubidle.data.GameRepository
 import com.careycarroll.gymclubidle.domain.BigNum
+import com.careycarroll.gymclubidle.domain.BuyAmount
 import com.careycarroll.gymclubidle.domain.GameEngine
 import com.careycarroll.gymclubidle.domain.GameEvent
 import com.careycarroll.gymclubidle.domain.GameState
@@ -88,6 +89,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         addPopup("+$${event.cashEarned.format()} • +${event.reps} Rep", 0.5f, 0.35f, now, isTap = false)
                     }
                 }
+                is GameEvent.ResourceDropped -> {
+                    addPopup("+${event.amount} ${event.resource.label}", 0.55f, 0.25f, now, isTap = false)
+                }
             }
         }
     }
@@ -109,13 +113,37 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { GameEngine.buyUpgrade(it, upgradeId) }
     }
 
+    fun setBuyAmount(buyAmount: BuyAmount) {
+        _state.update { GameEngine.setBuyAmount(it, buyAmount) }
+    }
+
     fun recruitGymBro(broId: String) {
         _state.update { GameEngine.recruitGymBro(it, broId) }
         saveNow()
     }
 
+    fun starUpGymBro(broId: String) {
+        _state.update { GameEngine.starUpGymBro(it, broId) }
+        saveNow()
+    }
+
     fun triggerSkill(skillId: String) {
         _state.update { GameEngine.triggerSkill(it, skillId) }
+    }
+
+    fun prestige() {
+        _state.update { GameEngine.prestige(it) }
+        saveNow()
+    }
+
+    fun buyFranchisePerk(perkId: String) {
+        _state.update { GameEngine.buyFranchisePerk(it, perkId) }
+        saveNow()
+    }
+
+    fun promoteWorld() {
+        _state.update { GameEngine.promoteWorld(it) }
+        saveNow()
     }
 
     fun dismissOfflineSummary() {

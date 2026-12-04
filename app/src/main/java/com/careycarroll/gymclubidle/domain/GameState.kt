@@ -19,14 +19,21 @@ data class SkillState(
 @Serializable
 data class GameState(
     val cash: BigNum = BigNum.ZERO,
+    val runCashEarned: BigNum = BigNum.ZERO,
+    val worldCashEarned: BigNum = BigNum.ZERO,
     val totalCashEarned: BigNum = BigNum.ZERO,
     val totalReps: Long = 0L,
     val activeRoom: RoomId = RoomId.LOCKER,
     val rooms: Map<RoomId, RoomState> = defaultRooms(),
     val upgrades: Map<String, Int> = emptyMap(),
     val skills: Map<String, SkillState> = emptyMap(),
+    val resources: Map<ResourceType, Int> = emptyMap(),
+    val broStars: Map<String, Int> = emptyMap(),
+    val franchisePerks: Map<String, Int> = emptyMap(),
     val prestigeCount: Int = 0,
     val prCards: Int = 0,
+    val clubTier: ClubTier = ClubTier.COLLEGE_REC,
+    val buyAmount: BuyAmount = BuyAmount.X1,
     val lastTickMs: Long = 0L
 ) {
     companion object {

@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -37,9 +38,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.careycarroll.gymclubidle.domain.BuyAmount
 import com.careycarroll.gymclubidle.domain.GameConfig
 import com.careycarroll.gymclubidle.domain.GameEngine
 import com.careycarroll.gymclubidle.domain.GameState
+import com.careycarroll.gymclubidle.domain.ResourceType
 import com.careycarroll.gymclubidle.domain.RoomId
 
 @Composable
@@ -49,7 +52,7 @@ fun GymClubScreen(viewModel: GameViewModel) {
     val offlineSummary by viewModel.offlineSummary.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Upgrades", "Gym Bros", "Skills", "Stats")
+    val tabs = listOf("Upgrades", "Bros", "Skills", "Prestige", "Stats")
 
     Scaffold { innerPadding ->
         Column(
@@ -68,7 +71,7 @@ fun GymClubScreen(viewModel: GameViewModel) {
                 onTapStage = { xf, yf -> viewModel.tapActiveRoom(xf, yf) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.38f)
+                    .weight(0.36f)
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -100,16 +103,24 @@ fun GymClubScreen(viewModel: GameViewModel) {
                 when (selectedTab) {
                     0 -> UpgradesTab(
                         state = state,
+                        onSelectBuyAmount = viewModel::setBuyAmount,
                         onUpgradeRoom = viewModel::upgradeRoom,
                         onBuyUpgrade = viewModel::buyUpgrade
                     )
                     1 -> GymBrosTab(
                         state = state,
-                        onRecruit = viewModel::recruitGymBro
+                        onRecruit = viewModel::recruitGymBro,
+                        onStarUp = viewModel::starUpGymBro
                     )
                     2 -> SkillsTab(
                         state = state,
                         onTriggerSkill = viewModel::triggerSkill
+                    )
+                    3 -> PrestigeTab(
+                        state = state,
+                        onPrestige = viewModel::prestige,
+                        onBuyPerk = viewModel::buyFranchisePerk,
+                        onPromoteWorld = viewModel::promoteWorld
                     )
                     else -> StatsTab(state = state)
                 }
@@ -137,43 +148,57 @@ fun GymClubScreen(viewModel: GameViewModel) {
 @Composable
 private fun ClubHudHeader(state: GameState) {
     val totalRate = GameEngine.totalRatePerSec(state)
+    val chalk = state.resources[ResourceType.CHALK] ?: 0
+    val plates = state.resources[ResourceType.PLATES] ?: 0
+    val protein = state.resources[ResourceType.PROTEIN] ?: 0
+    val shards = state.resources[ResourceType.TROPHY_SHARDS] ?: 0
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         tonalElevation = 3.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 14.dp, vertical = 8.dp)
         ) {
-            Column {
-                Text(
-                    text = "$${state.cash.format()}",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "$${totalRate.format()}/sec",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "$${state.cash.format()}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "$${totalRate.format()}/sec • ${state.clubTier.displayName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "${state.totalReps} Reps",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "PR Cards: ${state.prCards}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "${state.totalReps} Reps",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                val unlockedCount = state.rooms.values.count { it.unlocked }
-                Text(
-                    text = "$unlockedCount / ${GameConfig.rooms.size} Rooms",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Chalk: $chalk  •  Plates: $plates  •  Protein: $protein  •  Shards: $shards",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -199,9 +224,7 @@ private fun RoomSwitcherStrip(
                 FilterChip(
                     selected = selected,
                     onClick = { onSelectRoom(def.id) },
-                    label = {
-                        Text("${def.name} ($${rate.format()}/s)")
-                    }
+                    label = { Text("${def.name} ($${rate.format()}/s)") }
                 )
             } else {
                 OutlinedButton(
@@ -218,19 +241,36 @@ private fun RoomSwitcherStrip(
 @Composable
 private fun UpgradesTab(
     state: GameState,
+    onSelectBuyAmount: (BuyAmount) -> Unit,
     onUpgradeRoom: (RoomId) -> Unit,
     onBuyUpgrade: (String) -> Unit
 ) {
     val activeDef = GameConfig.roomDef(state.activeRoom)
     val activeState = state.rooms[state.activeRoom]
     val level = activeState?.level ?: 1
-    val roomCost = GameConfig.roomLevelCost(activeDef, level)
-    val canUpgradeRoom = state.cash >= roomCost
+    val roomPreview = GameEngine.previewRoomUpgrade(state, activeDef.id)
+    val canUpgradeRoom = roomPreview.levelsBought > 0
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Buy:", style = MaterialTheme.typography.labelMedium)
+                BuyAmount.entries.forEach { amount ->
+                    FilterChip(
+                        selected = state.buyAmount == amount,
+                        onClick = { onSelectBuyAmount(amount) },
+                        label = { Text(amount.label) }
+                    )
+                }
+            }
+        }
+
         item {
             Card(
                 colors = CardDefaults.cardColors(
@@ -249,8 +289,9 @@ private fun UpgradesTab(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
+                        val delta = roomPreview.levelsBought.coerceAtLeast(1)
                         Text(
-                            text = "Level $level → ${level + 1} (Increases cycle & tap yield)",
+                            text = "Lv.$level → ${level + delta} (+$delta)",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -259,7 +300,7 @@ private fun UpgradesTab(
                         onClick = { onUpgradeRoom(activeDef.id) },
                         enabled = canUpgradeRoom
                     ) {
-                        Text("$${roomCost.format()}")
+                        Text("$${roomPreview.totalCost.format()}")
                     }
                 }
             }
@@ -268,9 +309,8 @@ private fun UpgradesTab(
         items(GameConfig.upgrades, key = { it.id }) { upg ->
             val currentLvl = state.upgrades[upg.id] ?: 0
             val maxed = currentLvl >= upg.maxLevel
-            val cost = GameConfig.upgradeCost(upg, currentLvl)
-            val roomUnlocked = state.rooms[upg.roomId]?.unlocked == true
-            val canBuy = roomUnlocked && !maxed && state.cash >= cost
+            val preview = GameEngine.previewUpgradePurchase(state, upg.id)
+            val canBuy = !maxed && preview.levelsBought > 0
 
             Card {
                 Row(
@@ -296,7 +336,12 @@ private fun UpgradesTab(
                         onClick = { onBuyUpgrade(upg.id) },
                         enabled = canBuy
                     ) {
-                        Text(if (maxed) "MAX" else "$${cost.format()}")
+                        val text = when {
+                            maxed -> "MAX"
+                            preview.levelsBought > 1 -> "+${preview.levelsBought} ($${preview.totalCost.format()})"
+                            else -> "$${preview.totalCost.format()}"
+                        }
+                        Text(text)
                     }
                 }
             }
@@ -307,7 +352,8 @@ private fun UpgradesTab(
 @Composable
 private fun GymBrosTab(
     state: GameState,
-    onRecruit: (String) -> Unit
+    onRecruit: (String) -> Unit,
+    onStarUp: (String) -> Unit
 ) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -317,6 +363,10 @@ private fun GymBrosTab(
             val roomUnlocked = state.rooms[bro.roomId]?.unlocked == true
             val recruited = state.rooms[bro.roomId]?.broRecruited == true
             val canRecruit = roomUnlocked && !recruited && state.cash >= bro.recruitCost
+            val stars = state.broStars[bro.id] ?: 0
+            val starCost = GameConfig.broStarCost(stars)
+            val availableRes = state.resources[bro.starResource] ?: 0
+            val canStarUp = recruited && availableRes >= starCost
 
             Card {
                 Row(
@@ -327,22 +377,31 @@ private fun GymBrosTab(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${bro.name} • ${bro.role}",
+                            text = "${bro.name} • ★$stars",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${GameConfig.roomDef(bro.roomId).name}: ${bro.speedMultiplier}x speed, ${bro.yieldMultiplier}x cash",
+                            text = "${GameConfig.roomDef(bro.roomId).name}: ${bro.speedMultiplier}x spd, ${bro.yieldMultiplier}x cash",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { onRecruit(bro.id) },
-                        enabled = canRecruit
-                    ) {
-                        Text(if (recruited) "Hired" else "$${bro.recruitCost.format()}")
+                    if (!recruited) {
+                        Button(
+                            onClick = { onRecruit(bro.id) },
+                            enabled = canRecruit
+                        ) {
+                            Text("$${bro.recruitCost.format()}")
+                        }
+                    } else {
+                        Button(
+                            onClick = { onStarUp(bro.id) },
+                            enabled = canStarUp
+                        ) {
+                            Text("★+1 ($starCost ${bro.starResource.label})")
+                        }
                     }
                 }
             }
@@ -403,6 +462,124 @@ private fun SkillsTab(
 }
 
 @Composable
+private fun PrestigeTab(
+    state: GameState,
+    onPrestige: () -> Unit,
+    onBuyPerk: (String) -> Unit,
+    onPromoteWorld: () -> Unit
+) {
+    val previewCards = GameEngine.prestigePreviewCards(state)
+    val nextTier = state.clubTier.next()
+    val canPromote = GameEngine.canPromoteWorld(state)
+
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 16.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "Tier 1: Training Block Reset",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Reset rooms & upgrades to earn +$previewCards PR Cards (Run earned: $${state.runCashEarned.format()}).",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = onPrestige,
+                        enabled = previewCards > 0
+                    ) {
+                        Text(if (previewCards > 0) "Prestige (+$previewCards PR Cards)" else "Earn $2.50 K this run")
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "Tier 2: Club Tier (${state.clubTier.displayName} • ${state.clubTier.baseMultiplier.toInt()}x)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (nextTier != null) {
+                        val gate = state.clubTier.promotionGateCash
+                        val progress = (state.worldCashEarned.toDouble() / gate.toDouble()).toFloat().coerceIn(0f, 1f)
+                        Text(
+                            text = "Next: ${nextTier.displayName} (${nextTier.baseMultiplier.toInt()}x) • Reward: +${state.clubTier.trophyShardReward} Trophy Shards",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Button(
+                            onClick = onPromoteWorld,
+                            enabled = canPromote
+                        ) {
+                            Text("Promote ($${state.worldCashEarned.format()} / $${gate.format()})")
+                        }
+                    } else {
+                        Text("Max Club Tier Reached!", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+
+        items(GameConfig.franchisePerks, key = { it.id }) { perk ->
+            val currentLvl = state.franchisePerks[perk.id] ?: 0
+            val maxed = currentLvl >= perk.maxLevel
+            val cost = GameConfig.perkCardCost(perk, currentLvl)
+            val canBuy = !maxed && state.prCards >= cost
+
+            Card {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${perk.name} (Lv.$currentLvl)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = perk.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onBuyPerk(perk.id) },
+                        enabled = canBuy
+                    ) {
+                        Text(if (maxed) "MAX" else "$cost Cards")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun StatsTab(state: GameState) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -417,10 +594,13 @@ private fun StatsTab(state: GameState) {
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Total Cash Earned: $${state.totalCashEarned.format()}")
+                    Text("Club Tier: ${state.clubTier.displayName} (${state.clubTier.baseMultiplier.toInt()}x)")
+                    Text("Run Cash Earned: $${state.runCashEarned.format()}")
+                    Text("World Cash Earned: $${state.worldCashEarned.format()}")
+                    Text("Lifetime Cash Earned: $${state.totalCashEarned.format()}")
                     Text("Total Reps Logged: ${state.totalReps}")
                     Text("Club Multiplier: ${"%.2f".format(GameEngine.clubMultiplier(state))}x")
-                    Text("Franchise Prestiges: ${state.prestigeCount} (PR Cards: ${state.prCards})")
+                    Text("Training Block Prestiges: ${state.prestigeCount} (PR Cards: ${state.prCards})")
                 }
             }
         }
