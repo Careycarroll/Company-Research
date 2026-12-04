@@ -34,29 +34,34 @@ See [docs/DESIGN.md](docs/DESIGN.md) for the full design and roadmap. Keep these
 
 ---
 
-## 3. Verification Gates (Run Before Committing)
+## 3. Verification Gates & Human-Executed Commands
 
-Every code change must pass unit tests and a debug APK build before committing:
+**Do NOT run `./gradlew`, `git commit`, `git push`, or `gh` commands automatically** unless the user explicitly asks you to. To save tokens, the user runs verification, git, and `gh` commands manually in their terminal.
+
+At the end of each implementation, provide a **single copy/pasteable `&&`-chained command block** for the user to run:
 
 ```bash
-JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home" ./gradlew testDebugUnitTest assembleDebug
+cd "$(git rev-parse --show-toplevel)" && \
+  JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home" ./gradlew testDebugUnitTest assembleDebug && \
+  git add <changed-files> && \
+  git commit -m "type(scope): summary" && \
+  git push origin main
 ```
 
-Never claim tests or builds pass unless you ran this command after your final edit and observed it exit `0`.
+Never claim tests or builds pass unless you have been shown output from this command exiting `0`.
 
 ---
 
 ## 4. Git & GitHub Workflow
 
 - **Commit messages**: Use conventional commits (`feat(domain): ...`, `fix(ui): ...`, `docs: ...`) and explain *why* when non-obvious.
-- **Milestones & Issues**: Track non-trivial features via GitHub milestones and issues (`gh` CLI, idempotent creation, reference `Closes #N` in commit messages when applicable).
+- **Milestones & Issues**: Track non-trivial features via GitHub milestones and issues (`gh` CLI, idempotent creation, reference `Closes #N` in commit messages when applicable). Include any `gh` commands inside the single chained block for the user to run.
 - **Keep `main` clean and green**: Never commit failing builds or leave unverified changes.
 
 ---
 
 ## 5. Command & Token Efficiency
 
-- **Chain commands with `&&`**: Combine related shell, `git`, and `gh` operations into a single `&&`-chained command so failures stop the chain and you don't waste turns waiting on individual commands.
-- **Batch `gh` operations**: Never run and read `gh` commands one by one across multiple turns. When creating/updating milestones, issues, or PRs, batch idempotent `gh` calls into one chained command (or give the user a single copy/pasteable block if manual sign-off is preferred).
-- **Filter noisy output**: Keep Gradle and git output concise (`./gradlew ... --console=plain` or `| tail -n 30`) so verbose logs don't bloat context.
-- **Run the verification gate once**: Finish all edits before running `./gradlew testDebugUnitTest assembleDebug` rather than re-running full builds after every intermediate file change.
+- **One chained block per turn**: Combine all `gh`, `gradlew`, `git add`, `git commit`, and `git push` steps into a single `&&`-chained block so a failure stops the chain and you don't waste turns waiting on individual commands.
+- **Idempotent `gh` commands**: All milestone/issue creation commands in the block must be safe to re-run.
+- **Filter noisy output**: Keep Gradle and git output concise (`./gradlew ... --console=plain` or `| tail -n 30`) when asking the user to paste output back.
