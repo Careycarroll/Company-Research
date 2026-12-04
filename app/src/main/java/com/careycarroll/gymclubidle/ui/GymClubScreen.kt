@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -209,32 +210,145 @@ private fun RoomSwitcherStrip(
     onSelectRoom: (RoomId) -> Unit,
     onUnlockRoom: (RoomId) -> Unit
 ) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp)
-    ) {
-        items(GameConfig.rooms, key = { it.id }) { def ->
-            val roomState = state.rooms[def.id]
-            val unlocked = roomState?.unlocked == true
-            val selected = state.activeRoom == def.id
-            val canUnlock = !unlocked && state.cash >= def.unlockCost
+    var showAllRooms by remember { mutableStateOf(false) }
 
-            if (unlocked) {
-                val rate = GameEngine.roomRatePerSec(state, def.id)
-                FilterChip(
-                    selected = selected,
-                    onClick = { onSelectRoom(def.id) },
-                    label = { Text("${def.name} ($${rate.format()}/s)") }
+    val unlockedRooms = GameConfig.rooms.filter { state.rooms[it.id]?.unlocked == true }
+    val activeIdx = unlockedRooms.indexOfFirst { it.id == state.activeRoom }.coerceAtLeast(0)
+    val nextLocked = GameConfig.rooms.firstOrNull { state.rooms[it.id]?.unlocked != true }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(
+            onClick = {
+                if (unlockedRooms.size > 1) {
+                    val prev = unlockedRooms[(activeIdx - 1 + unlockedRooms.size) % unlockedRooms.size]
+                    onSelectRoom(prev.id)
+                }
+            },
+            enabled = unlockedRooms.size > 1,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text("<")
+        }
+
+        OutlinedButton(
+            onClick = { showAllRooms = true },
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text("Rooms (${unlockedRooms.size}/${GameConfig.rooms.size})")
+        }
+
+        OutlinedButton(
+            onClick = {
+                if (unlockedRooms.size > 1) {
+                    val next = unlockedRooms[(activeIdx + 1) % unlockedRooms.size]
+                    onSelectRoom(next.id)
+                }
+            },
+            enabled = unlockedRooms.size > 1,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(">")
+        }
+
+        if (nextLocked != null) {
+            val canUnlock = state.cash >= nextLocked.unlockCost
+            Button(
+                onClick = { onUnlockRoom(nextLocked.id) },
+                enabled = canUnlock,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "Unlock ${nextLocked.name} ($${nextLocked.unlockCost.format()})",
+                    maxLines = 1
                 )
-            } else {
-                OutlinedButton(
-                    onClick = { onUnlockRoom(def.id) },
-                    enabled = canUnlock
+            }
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+    }
+
+    if (showAllRooms) {
+        AlertDialog(
+            onDismissRequest = { showAllRooms = false },
+            title = { Text("Club Rooms (${unlockedRooms.size}/${GameConfig.rooms.size})") },
+            text = {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.heightIn(max = 360.dp)
                 ) {
-                    Text("Unlock ${def.name} ($${def.unlockCost.format()})")
+                    items(GameConfig.rooms, key = { it.id }) { def ->
+                        val roomState = state.rooms[def.id]
+                        val unlocked = roomState?.unlocked == true
+                        val selected = state.activeRoom == def.id
+                        val canUnlock = !unlocked && state.cash >= def.unlockCost
+
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                }
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (unlocked) "${def.name} (Lv.${roomState?.level ?: 1})" else def.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (unlocked) {
+                                            "$${GameEngine.roomRatePerSec(state, def.id).format()}/s"
+                                        } else {
+                                            "Locked • $${def.unlockCost.format()}"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                if (unlocked) {
+                                    TextButton(
+                                        onClick = {
+                                            onSelectRoom(def.id)
+                                            showAllRooms = false
+                                        },
+                                        enabled = !selected
+                                    ) {
+                                        Text(if (selected) "Active" else "Go")
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            onUnlockRoom(def.id)
+                                            showAllRooms = false
+                                        },
+                                        enabled = canUnlock
+                                    ) {
+                                        Text("Unlock")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAllRooms = false }) {
+                    Text("Close")
                 }
             }
-        }
+        )
     }
 }
 
