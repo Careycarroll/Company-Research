@@ -43,8 +43,8 @@ import com.careycarroll.gymclubidle.domain.BuyAmount
 import com.careycarroll.gymclubidle.domain.GameConfig
 import com.careycarroll.gymclubidle.domain.GameEngine
 import com.careycarroll.gymclubidle.domain.GameState
-import com.careycarroll.gymclubidle.domain.ResourceType
-import com.careycarroll.gymclubidle.domain.RoomId
+import com.careycarroll.gymclubidle.domain.ZoneId
+import kotlin.math.ceil
 
 @Composable
 fun GymClubScreen(viewModel: GameViewModel) {
@@ -53,7 +53,7 @@ fun GymClubScreen(viewModel: GameViewModel) {
     val offlineSummary by viewModel.offlineSummary.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Upgrades", "Bros", "Skills", "Prestige", "Stats")
+    val tabs = listOf("Upgrades", "Bros", "Boosts", "Prestige", "Stats")
 
     Scaffold { innerPadding ->
         Column(
@@ -69,7 +69,7 @@ fun GymClubScreen(viewModel: GameViewModel) {
             RoomStageCanvas(
                 state = state,
                 popups = popups,
-                onTapStage = { xf, yf -> viewModel.tapActiveRoom(xf, yf) },
+                onTapStage = { xf, yf -> viewModel.tapActiveFloor(xf, yf) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(0.36f)
@@ -77,10 +77,10 @@ fun GymClubScreen(viewModel: GameViewModel) {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            RoomSwitcherStrip(
+            FloorSwitcherBar(
                 state = state,
-                onSelectRoom = viewModel::selectRoom,
-                onUnlockRoom = viewModel::unlockRoom
+                onSelectFloor = viewModel::selectFloor,
+                onUnlockFloor = viewModel::unlockFloor
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -105,22 +105,23 @@ fun GymClubScreen(viewModel: GameViewModel) {
                     0 -> UpgradesTab(
                         state = state,
                         onSelectBuyAmount = viewModel::setBuyAmount,
-                        onUpgradeRoom = viewModel::upgradeRoom,
-                        onBuyUpgrade = viewModel::buyUpgrade
+                        onUpgradeFloor = viewModel::upgradeFloor,
+                        onBuyRunUpgrade = viewModel::buyRunUpgrade
                     )
                     1 -> GymBrosTab(
                         state = state,
                         onRecruit = viewModel::recruitGymBro,
                         onStarUp = viewModel::starUpGymBro
                     )
-                    2 -> SkillsTab(
+                    2 -> BoostsTab(
                         state = state,
-                        onTriggerSkill = viewModel::triggerSkill
+                        onTriggerSkill = viewModel::triggerSkill,
+                        onUseSupplement = viewModel::useSupplement
                     )
                     3 -> PrestigeTab(
                         state = state,
                         onPrestige = viewModel::prestige,
-                        onBuyPerk = viewModel::buyFranchisePerk,
+                        onBuyPersistent = viewModel::buyPersistentUpgrade,
                         onPromoteWorld = viewModel::promoteWorld
                     )
                     else -> StatsTab(state = state)
@@ -149,10 +150,11 @@ fun GymClubScreen(viewModel: GameViewModel) {
 @Composable
 private fun ClubHudHeader(state: GameState) {
     val totalRate = GameEngine.totalRatePerSec(state)
-    val chalk = state.resources[ResourceType.CHALK] ?: 0
-    val plates = state.resources[ResourceType.PLATES] ?: 0
-    val protein = state.resources[ResourceType.PROTEIN] ?: 0
-    val shards = state.resources[ResourceType.TROPHY_SHARDS] ?: 0
+    val activeDef = GameConfig.floorDef(state.activeFloorId)
+    val primaryAmt = (state.zoneCurrencies[activeDef.primaryZone] ?: 0.0).toInt()
+    val secondaryLine = activeDef.secondaryZone?.let { sec ->
+        " • ${sec.currencyName}: ${(state.zoneCurrencies[sec] ?: 0.0).toInt()}"
+    } ?: ""
 
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -183,38 +185,33 @@ private fun ClubHudHeader(state: GameState) {
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "${state.totalReps} Reps",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        text = "STR: ${state.strength} • Shards: ${state.trophyShards}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.secondary
                     )
                     Text(
-                        text = "PR Cards: ${state.prCards}",
+                        text = "${activeDef.primaryZone.currencyName}: $primaryAmt$secondaryLine",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Chalk: $chalk  •  Plates: $plates  •  Protein: $protein  •  Shards: $shards",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
 
 @Composable
-private fun RoomSwitcherStrip(
+private fun FloorSwitcherBar(
     state: GameState,
-    onSelectRoom: (RoomId) -> Unit,
-    onUnlockRoom: (RoomId) -> Unit
+    onSelectFloor: (Int) -> Unit,
+    onUnlockFloor: (Int) -> Unit
 ) {
-    var showAllRooms by remember { mutableStateOf(false) }
+    var showAllFloors by remember { mutableStateOf(false) }
 
-    val unlockedRooms = GameConfig.rooms.filter { state.rooms[it.id]?.unlocked == true }
-    val activeIdx = unlockedRooms.indexOfFirst { it.id == state.activeRoom }.coerceAtLeast(0)
-    val nextLocked = GameConfig.rooms.firstOrNull { state.rooms[it.id]?.unlocked != true }
+    val unlockedFloors = GameConfig.floors.filter { state.floors[it.id]?.unlocked == true }
+    val activeIdx = unlockedFloors.indexOfFirst { it.id == state.activeFloorId }.coerceAtLeast(0)
+    val nextLocked = GameConfig.floors.firstOrNull { state.floors[it.id]?.unlocked != true }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -223,32 +220,32 @@ private fun RoomSwitcherStrip(
     ) {
         OutlinedButton(
             onClick = {
-                if (unlockedRooms.size > 1) {
-                    val prev = unlockedRooms[(activeIdx - 1 + unlockedRooms.size) % unlockedRooms.size]
-                    onSelectRoom(prev.id)
+                if (unlockedFloors.size > 1) {
+                    val prev = unlockedFloors[(activeIdx - 1 + unlockedFloors.size) % unlockedFloors.size]
+                    onSelectFloor(prev.id)
                 }
             },
-            enabled = unlockedRooms.size > 1,
+            enabled = unlockedFloors.size > 1,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
         ) {
             Text("<")
         }
 
         OutlinedButton(
-            onClick = { showAllRooms = true },
+            onClick = { showAllFloors = true },
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
         ) {
-            Text("Rooms (${unlockedRooms.size}/${GameConfig.rooms.size})")
+            Text("Floors (${unlockedFloors.size}/${GameConfig.floors.size})")
         }
 
         OutlinedButton(
             onClick = {
-                if (unlockedRooms.size > 1) {
-                    val next = unlockedRooms[(activeIdx + 1) % unlockedRooms.size]
-                    onSelectRoom(next.id)
+                if (unlockedFloors.size > 1) {
+                    val next = unlockedFloors[(activeIdx + 1) % unlockedFloors.size]
+                    onSelectFloor(next.id)
                 }
             },
-            enabled = unlockedRooms.size > 1,
+            enabled = unlockedFloors.size > 1,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
         ) {
             Text(">")
@@ -257,7 +254,7 @@ private fun RoomSwitcherStrip(
         if (nextLocked != null) {
             val canUnlock = state.cash >= nextLocked.unlockCost
             Button(
-                onClick = { onUnlockRoom(nextLocked.id) },
+                onClick = { onUnlockFloor(nextLocked.id) },
                 enabled = canUnlock,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
@@ -272,19 +269,19 @@ private fun RoomSwitcherStrip(
         }
     }
 
-    if (showAllRooms) {
+    if (showAllFloors) {
         AlertDialog(
-            onDismissRequest = { showAllRooms = false },
-            title = { Text("Club Rooms (${unlockedRooms.size}/${GameConfig.rooms.size})") },
+            onDismissRequest = { showAllFloors = false },
+            title = { Text("Zones & Floors (${unlockedFloors.size}/${GameConfig.floors.size})") },
             text = {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.heightIn(max = 360.dp)
+                    modifier = Modifier.heightIn(max = 380.dp)
                 ) {
-                    items(GameConfig.rooms, key = { it.id }) { def ->
-                        val roomState = state.rooms[def.id]
-                        val unlocked = roomState?.unlocked == true
-                        val selected = state.activeRoom == def.id
+                    items(GameConfig.floors, key = { it.id }) { def ->
+                        val floorState = state.floors[def.id]
+                        val unlocked = floorState?.unlocked == true
+                        val selected = state.activeFloorId == def.id
                         val canUnlock = !unlocked && state.cash >= def.unlockCost
 
                         Card(
@@ -304,13 +301,13 @@ private fun RoomSwitcherStrip(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (unlocked) "${def.name} (Lv.${roomState?.level ?: 1})" else def.name,
+                                        text = "${def.zoneId.displayName}: ${def.name}",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
                                         text = if (unlocked) {
-                                            "$${GameEngine.roomRatePerSec(state, def.id).format()}/s"
+                                            "Lv.${floorState?.level ?: 1} • $${GameEngine.floorRatePerSec(state, def.id).format()}/s"
                                         } else {
                                             "Locked • $${def.unlockCost.format()}"
                                         },
@@ -320,8 +317,8 @@ private fun RoomSwitcherStrip(
                                 if (unlocked) {
                                     TextButton(
                                         onClick = {
-                                            onSelectRoom(def.id)
-                                            showAllRooms = false
+                                            onSelectFloor(def.id)
+                                            showAllFloors = false
                                         },
                                         enabled = !selected
                                     ) {
@@ -330,8 +327,8 @@ private fun RoomSwitcherStrip(
                                 } else {
                                     Button(
                                         onClick = {
-                                            onUnlockRoom(def.id)
-                                            showAllRooms = false
+                                            onUnlockFloor(def.id)
+                                            showAllFloors = false
                                         },
                                         enabled = canUnlock
                                     ) {
@@ -344,7 +341,7 @@ private fun RoomSwitcherStrip(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAllRooms = false }) {
+                TextButton(onClick = { showAllFloors = false }) {
                     Text("Close")
                 }
             }
@@ -356,14 +353,14 @@ private fun RoomSwitcherStrip(
 private fun UpgradesTab(
     state: GameState,
     onSelectBuyAmount: (BuyAmount) -> Unit,
-    onUpgradeRoom: (RoomId) -> Unit,
-    onBuyUpgrade: (String) -> Unit
+    onUpgradeFloor: (Int) -> Unit,
+    onBuyRunUpgrade: (String) -> Unit
 ) {
-    val activeDef = GameConfig.roomDef(state.activeRoom)
-    val activeState = state.rooms[state.activeRoom]
+    val activeDef = GameConfig.floorDef(state.activeFloorId)
+    val activeState = state.floors[state.activeFloorId]
     val level = activeState?.level ?: 1
-    val roomPreview = GameEngine.previewRoomUpgrade(state, activeDef.id)
-    val canUpgradeRoom = roomPreview.levelsBought > 0
+    val floorPreview = GameEngine.previewFloorUpgrade(state, activeDef.id)
+    val canUpgradeFloor = floorPreview.levelsBought > 0
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -374,7 +371,7 @@ private fun UpgradesTab(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Buy:", style = MaterialTheme.typography.labelMedium)
+                Text("Floor Buy:", style = MaterialTheme.typography.labelMedium)
                 BuyAmount.entries.forEach { amount ->
                     FilterChip(
                         selected = state.buyAmount == amount,
@@ -403,7 +400,7 @@ private fun UpgradesTab(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
-                        val delta = roomPreview.levelsBought.coerceAtLeast(1)
+                        val delta = floorPreview.levelsBought.coerceAtLeast(1)
                         Text(
                             text = "Lv.$level → ${level + delta} (+$delta)",
                             style = MaterialTheme.typography.bodySmall
@@ -411,20 +408,29 @@ private fun UpgradesTab(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        onClick = { onUpgradeRoom(activeDef.id) },
-                        enabled = canUpgradeRoom
+                        onClick = { onUpgradeFloor(activeDef.id) },
+                        enabled = canUpgradeFloor
                     ) {
-                        Text("$${roomPreview.totalCost.format()}")
+                        Text("$${floorPreview.totalCost.format()}")
                     }
                 }
             }
         }
 
-        items(GameConfig.upgrades, key = { it.id }) { upg ->
-            val currentLvl = state.upgrades[upg.id] ?: 0
+        item {
+            Text(
+                text = "Run Universal Upgrades (Zone Currencies)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        items(GameConfig.runUpgrades, key = { it.id }) { upg ->
+            val currentLvl = state.runUpgrades[upg.id] ?: 0
             val maxed = currentLvl >= upg.maxLevel
-            val preview = GameEngine.previewUpgradePurchase(state, upg.id)
-            val canBuy = !maxed && preview.levelsBought > 0
+            val cost = ceil(GameConfig.runUpgradeCost(upg, currentLvl)).toInt()
+            val available = (state.zoneCurrencies[upg.costZone] ?: 0.0).toInt()
+            val canBuy = !maxed && available >= cost
 
             Card {
                 Row(
@@ -440,22 +446,17 @@ private fun UpgradesTab(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = upg.description,
+                            text = "${upg.description} • Have $available ${upg.costZone.currencyName}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        onClick = { onBuyUpgrade(upg.id) },
+                        onClick = { onBuyRunUpgrade(upg.id) },
                         enabled = canBuy
                     ) {
-                        val text = when {
-                            maxed -> "MAX"
-                            preview.levelsBought > 1 -> "+${preview.levelsBought} ($${preview.totalCost.format()})"
-                            else -> "$${preview.totalCost.format()}"
-                        }
-                        Text(text)
+                        Text(if (maxed) "MAX" else "$cost ${upg.costZone.currencyName}")
                     }
                 }
             }
@@ -474,13 +475,12 @@ private fun GymBrosTab(
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
         items(GameConfig.gymBros, key = { it.id }) { bro ->
-            val roomUnlocked = state.rooms[bro.roomId]?.unlocked == true
-            val recruited = state.rooms[bro.roomId]?.broRecruited == true
-            val canRecruit = roomUnlocked && !recruited && state.cash >= bro.recruitCost
+            val zoneUnlocked = GameConfig.floors.any { it.zoneId == bro.zoneId && state.floors[it.id]?.unlocked == true }
+            val recruited = bro.id in state.recruitedBros
+            val canRecruit = zoneUnlocked && !recruited && state.cash >= bro.recruitCost
             val stars = state.broStars[bro.id] ?: 0
             val starCost = GameConfig.broStarCost(stars)
-            val availableRes = state.resources[bro.starResource] ?: 0
-            val canStarUp = recruited && availableRes >= starCost
+            val canStarUp = recruited && state.strength >= starCost
 
             Card {
                 Row(
@@ -496,7 +496,7 @@ private fun GymBrosTab(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${GameConfig.roomDef(bro.roomId).name}: ${bro.speedMultiplier}x spd, ${bro.yieldMultiplier}x cash",
+                            text = "${bro.zoneId.displayName}: ${bro.speedMultiplier}x spd, ${bro.yieldMultiplier}x cash",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -514,7 +514,7 @@ private fun GymBrosTab(
                             onClick = { onStarUp(bro.id) },
                             enabled = canStarUp
                         ) {
-                            Text("★+1 ($starCost ${bro.starResource.label})")
+                            Text("★+1 ($starCost STR)")
                         }
                     }
                 }
@@ -524,14 +524,22 @@ private fun GymBrosTab(
 }
 
 @Composable
-private fun SkillsTab(
+private fun BoostsTab(
     state: GameState,
-    onTriggerSkill: (String) -> Unit
+    onTriggerSkill: (String) -> Unit,
+    onUseSupplement: (String) -> Unit
 ) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
+        item {
+            Text(
+                text = "Active Skills",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
         items(GameConfig.skills, key = { it.id }) { skill ->
             val s = state.skills[skill.id]
             val activeSec = s?.activeRemainingSec ?: 0.0
@@ -572,6 +580,48 @@ private fun SkillsTab(
                 }
             }
         }
+
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Supplements (Temp Consumable Boosts)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        items(GameConfig.supplements, key = { it.id }) { supp ->
+            val count = state.supplements[supp.id] ?: 0
+            val activeSec = state.activeSupplements[supp.id] ?: 0.0
+
+            Card {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${supp.name} (x$count)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (activeSec > 0.0) "${supp.description} • ${activeSec.toInt()}s left" else supp.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onUseSupplement(supp.id) },
+                        enabled = count > 0
+                    ) {
+                        Text("Use")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -579,10 +629,10 @@ private fun SkillsTab(
 private fun PrestigeTab(
     state: GameState,
     onPrestige: () -> Unit,
-    onBuyPerk: (String) -> Unit,
+    onBuyPersistent: (String) -> Unit,
     onPromoteWorld: () -> Unit
 ) {
-    val previewCards = GameEngine.prestigePreviewCards(state)
+    val previewStr = GameEngine.prestigePreviewStrength(state)
     val nextTier = state.clubTier.next()
     val canPromote = GameEngine.canPromoteWorld(state)
 
@@ -603,15 +653,15 @@ private fun PrestigeTab(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Reset rooms & upgrades to earn +$previewCards PR Cards (Run earned: $${state.runCashEarned.format()}).",
+                        text = "Reset floors & run upgrades for +$previewStr Strength (Run: $${state.runCashEarned.format()}).",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Button(
                         onClick = onPrestige,
-                        enabled = previewCards > 0
+                        enabled = previewStr > 0
                     ) {
-                        Text(if (previewCards > 0) "Prestige (+$previewCards PR Cards)" else "Earn $2.50 K this run")
+                        Text(if (previewStr > 0) "Prestige (+$previewStr STR)" else "Earn $2.50 K this run")
                     }
                 }
             }
@@ -633,7 +683,7 @@ private fun PrestigeTab(
                         val gate = state.clubTier.promotionGateCash
                         val progress = (state.worldCashEarned.toDouble() / gate.toDouble()).toFloat().coerceIn(0f, 1f)
                         Text(
-                            text = "Next: ${nextTier.displayName} (${nextTier.baseMultiplier.toInt()}x) • Reward: +${state.clubTier.trophyShardReward} Trophy Shards",
+                            text = "Next: ${nextTier.displayName} (${nextTier.baseMultiplier.toInt()}x) • +${state.clubTier.trophyShardReward} Shards",
                             style = MaterialTheme.typography.bodySmall
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -655,11 +705,19 @@ private fun PrestigeTab(
             }
         }
 
-        items(GameConfig.franchisePerks, key = { it.id }) { perk ->
-            val currentLvl = state.franchisePerks[perk.id] ?: 0
+        item {
+            Text(
+                text = "Persistent Universal Upgrades (STR: ${state.strength})",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        items(GameConfig.persistentUpgrades, key = { it.id }) { perk ->
+            val currentLvl = state.persistentUpgrades[perk.id] ?: 0
             val maxed = currentLvl >= perk.maxLevel
-            val cost = GameConfig.perkCardCost(perk, currentLvl)
-            val canBuy = !maxed && state.prCards >= cost
+            val cost = GameConfig.persistentCost(perk, currentLvl)
+            val canBuy = !maxed && state.strength >= cost
 
             Card {
                 Row(
@@ -682,10 +740,10 @@ private fun PrestigeTab(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        onClick = { onBuyPerk(perk.id) },
+                        onClick = { onBuyPersistent(perk.id) },
                         enabled = canBuy
                     ) {
-                        Text(if (maxed) "MAX" else "$cost Cards")
+                        Text(if (maxed) "MAX" else "$cost STR")
                     }
                 }
             }
@@ -714,7 +772,25 @@ private fun StatsTab(state: GameState) {
                     Text("Lifetime Cash Earned: $${state.totalCashEarned.format()}")
                     Text("Total Reps Logged: ${state.totalReps}")
                     Text("Club Multiplier: ${"%.2f".format(GameEngine.clubMultiplier(state))}x")
-                    Text("Training Block Prestiges: ${state.prestigeCount} (PR Cards: ${state.prCards})")
+                    Text("Prestiges: ${state.prestigeCount} • Strength: ${state.strength} • Shards: ${state.trophyShards}")
+                }
+            }
+        }
+        item {
+            Card {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "Zone Currencies",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ZoneId.entries.forEach { zone ->
+                        val amt = (state.zoneCurrencies[zone] ?: 0.0).toInt()
+                        if (amt > 0) {
+                            Text("${zone.displayName} (${zone.currencyName}): $amt")
+                        }
+                    }
                 }
             }
         }

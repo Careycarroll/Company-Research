@@ -1,12 +1,13 @@
 package com.careycarroll.gymclubidle.domain
 
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.pow
 
 sealed interface GameEvent {
-    data class RoomCompleted(val roomId: RoomId, val cashEarned: BigNum, val reps: Int) : GameEvent
-    data class Tapped(val roomId: RoomId, val cashEarned: BigNum) : GameEvent
-    data class ResourceDropped(val resource: ResourceType, val amount: Int) : GameEvent
+    data class FloorCompleted(val floorId: Int, val cashEarned: BigNum, val reps: Int) : GameEvent
+    data class Tapped(val floorId: Int, val cashEarned: BigNum) : GameEvent
+    data class SupplementDropped(val supplementId: String, val name: String) : GameEvent
 }
 
 data class TickResult(
@@ -28,34 +29,27 @@ data class BulkPurchase(
 object GameEngine {
 
     private const val PRESTIGE_BASE_CASH = 2_500.0
-    private const val DROP_EVERY_N_REPS = 5L
+    private const val SUPPLEMENT_EVERY_N_REPS = 25L
 
     fun clubMultiplier(state: GameState): Double {
         var mult = state.clubTier.baseMultiplier
 
-        // Unspent PR cards give +15% each; Trophy Shards give +20% each forever
-        mult *= (1.0 + state.prCards * 0.15)
-        val shards = state.resources[ResourceType.TROPHY_SHARDS] ?: 0
-        mult *= (1.0 + shards * 0.20)
+        // Unspent Strength gives +10% each; Trophy Shards give +25% each forever
+        mult *= (1.0 + state.strength * 0.10)
+        mult *= (1.0 + state.trophyShards * 0.25)
 
-        // Locker Room synergy: +1% club satisfaction per level above 1
-        val lockerLevel = state.rooms[RoomId.LOCKER]?.level ?: 1
-        if (lockerLevel > 1) {
-            mult *= (1.0 + (lockerLevel - 1) * 0.01)
-        }
-
-        // Standard club upgrades
-        for (upg in GameConfig.upgrades) {
-            if (upg.kind == UpgradeKind.CLUB_MULTIPLIER) {
-                val lvl = state.upgrades[upg.id] ?: 0
-                mult *= (1.0 + lvl * upg.multiplierPerLevel)
+        // Run universal cash upgrades
+        for (upg in GameConfig.runUpgrades) {
+            if (upg.kind == RunUpgradeKind.CLUB_CASH) {
+                val lvl = state.runUpgrades[upg.id] ?: 0
+                mult *= (1.0 + lvl * upg.effectPerLevel)
             }
         }
 
-        // Franchise perks
-        for (perk in GameConfig.franchisePerks) {
-            if (perk.kind == PerkKind.CLUB_YIELD) {
-                val lvl = state.franchisePerks[perk.id] ?: 0
+        // Persistent universal cash upgrades
+        for (perk in GameConfig.persistentUpgrades) {
+            if (perk.kind == PersistentKind.CLUB_YIELD) {
+                val lvl = state.persistentUpgrades[perk.id] ?: 0
                 mult *= (1.0 + lvl * perk.effectPerLevel)
             }
         }
@@ -67,92 +61,115 @@ object GameEngine {
                 mult *= skill.rateMultiplier
             }
         }
+
+        // Active cash supplements
+        for (supp in GameConfig.supplements) {
+            if (supp.kind == SupplementKind.CASH_BOOST && (state.activeSupplements[supp.id] ?: 0.0) > 0.0) {
+                mult *= supp.multiplier
+            }
+        }
+
+        return mult
+    }
+
+    fun currencyYieldMultiplier(state: GameState): Double {
+        var mult = 1.0
+        for (upg in GameConfig.runUpgrades) {
+            if (upg.kind == RunUpgradeKind.CURRENCY_YIELD) {
+                val lvl = state.runUpgrades[upg.id] ?: 0
+                mult *= (1.0 + lvl * upg.effectPerLevel)
+            }
+        }
         return mult
     }
 
     fun cooldownRecoveryMultiplier(state: GameState): Double {
         var mult = 1.0
-        val yoga = state.rooms[RoomId.YOGA]
-        if (yoga != null && yoga.unlocked) {
-            mult += yoga.level * 0.02
+        for (upg in GameConfig.runUpgrades) {
+            if (upg.kind == RunUpgradeKind.COOLDOWN_SPEED) {
+                val lvl = state.runUpgrades[upg.id] ?: 0
+                mult += lvl * upg.effectPerLevel
+            }
         }
-        for (perk in GameConfig.franchisePerks) {
-            if (perk.kind == PerkKind.COOLDOWN_RECOVERY) {
-                val lvl = state.franchisePerks[perk.id] ?: 0
+        for (perk in GameConfig.persistentUpgrades) {
+            if (perk.kind == PersistentKind.COOLDOWN_RECOVERY) {
+                val lvl = state.persistentUpgrades[perk.id] ?: 0
                 mult += lvl * perk.effectPerLevel
             }
         }
         return mult
     }
 
-    fun offlineGainMultiplier(state: GameState): Double {
-        val sauna = state.rooms[RoomId.SAUNA]
-        return if (sauna != null && sauna.unlocked) {
-            1.0 + sauna.level * 0.05
-        } else {
-            1.0
-        }
-    }
-
-    fun roomSpeedMultiplier(state: GameState, roomId: RoomId): Double {
+    fun floorSpeedMultiplier(state: GameState, floorId: Int): Double {
+        val def = GameConfig.floorDef(floorId)
         var mult = 1.0
-        for (upg in GameConfig.upgrades) {
-            if (upg.roomId == roomId && upg.kind == UpgradeKind.SPEED) {
-                val lvl = state.upgrades[upg.id] ?: 0
-                mult *= (1.0 + lvl * upg.multiplierPerLevel)
+        for (upg in GameConfig.runUpgrades) {
+            if (upg.kind == RunUpgradeKind.CYCLE_SPEED) {
+                val lvl = state.runUpgrades[upg.id] ?: 0
+                mult *= (1.0 + lvl * upg.effectPerLevel)
             }
         }
-        val bro = GameConfig.gymBros.firstOrNull { it.roomId == roomId }
-        val roomState = state.rooms[roomId]
-        if (bro != null && roomState?.broRecruited == true) {
+        for (supp in GameConfig.supplements) {
+            if (supp.kind == SupplementKind.SPEED_BOOST && (state.activeSupplements[supp.id] ?: 0.0) > 0.0) {
+                mult *= supp.multiplier
+            }
+        }
+        val bro = GameConfig.gymBros.firstOrNull { it.zoneId == def.zoneId }
+        if (bro != null && bro.id in state.recruitedBros) {
             val stars = state.broStars[bro.id] ?: 0
             mult *= bro.speedMultiplier * (1.0 + stars * 0.15)
         }
         return mult
     }
 
-    fun roomYieldMultiplier(state: GameState, roomId: RoomId): Double {
+    fun floorYieldMultiplier(state: GameState, floorId: Int): Double {
+        val def = GameConfig.floorDef(floorId)
         var mult = 1.0
-        for (upg in GameConfig.upgrades) {
-            if (upg.roomId == roomId && (upg.kind == UpgradeKind.YIELD || upg.kind == UpgradeKind.TAP_POWER)) {
-                val lvl = state.upgrades[upg.id] ?: 0
-                mult *= (1.0 + lvl * upg.multiplierPerLevel)
-            }
-        }
-        val bro = GameConfig.gymBros.firstOrNull { it.roomId == roomId }
-        val roomState = state.rooms[roomId]
-        if (bro != null && roomState?.broRecruited == true) {
+        val bro = GameConfig.gymBros.firstOrNull { it.zoneId == def.zoneId }
+        if (bro != null && bro.id in state.recruitedBros) {
             val stars = state.broStars[bro.id] ?: 0
             mult *= bro.yieldMultiplier * (1.0 + stars * 0.25)
         }
         return mult
     }
 
-    fun roomCashPerCycle(state: GameState, roomId: RoomId): BigNum {
-        val def = GameConfig.roomDef(roomId)
-        val roomState = state.rooms[roomId] ?: return BigNum.ZERO
-        if (!roomState.unlocked) return BigNum.ZERO
-        val levelMult = roomState.level.toDouble()
-        return def.baseCashPerCycle * levelMult * roomYieldMultiplier(state, roomId) * clubMultiplier(state)
+    fun floorCashPerCycle(state: GameState, floorId: Int): BigNum {
+        val def = GameConfig.floorDef(floorId)
+        val floorState = state.floors[floorId] ?: return BigNum.ZERO
+        if (!floorState.unlocked) return BigNum.ZERO
+        return def.baseCashPerCycle * floorState.level.toDouble() * floorYieldMultiplier(state, floorId) * clubMultiplier(state)
     }
 
-    fun roomCycleSeconds(state: GameState, roomId: RoomId): Double {
-        val def = GameConfig.roomDef(roomId)
-        return (def.baseCycleSeconds / roomSpeedMultiplier(state, roomId)).coerceAtLeast(0.25)
+    fun floorCycleSeconds(state: GameState, floorId: Int): Double {
+        val def = GameConfig.floorDef(floorId)
+        return (def.baseCycleSeconds / floorSpeedMultiplier(state, floorId)).coerceAtLeast(0.20)
     }
 
-    fun roomRatePerSec(state: GameState, roomId: RoomId): BigNum {
-        val roomState = state.rooms[roomId] ?: return BigNum.ZERO
-        if (!roomState.unlocked) return BigNum.ZERO
-        return roomCashPerCycle(state, roomId) / roomCycleSeconds(state, roomId)
+    fun floorRatePerSec(state: GameState, floorId: Int): BigNum {
+        val floorState = state.floors[floorId] ?: return BigNum.ZERO
+        if (!floorState.unlocked) return BigNum.ZERO
+        return floorCashPerCycle(state, floorId) / floorCycleSeconds(state, floorId)
     }
 
     fun totalRatePerSec(state: GameState): BigNum {
         var total = BigNum.ZERO
-        for (def in GameConfig.rooms) {
-            total += roomRatePerSec(state, def.id)
+        for (def in GameConfig.floors) {
+            total += floorRatePerSec(state, def.id)
         }
         return total
+    }
+
+    private fun addWeightedCurrencies(
+        currencies: MutableMap<ZoneId, Double>,
+        def: FloorDef,
+        cycles: Int,
+        yieldMult: Double
+    ) {
+        val amount = cycles.toDouble() * yieldMult
+        currencies[def.primaryZone] = (currencies[def.primaryZone] ?: 0.0) + amount * def.primaryWeight
+        if (def.secondaryZone != null && def.secondaryWeight > 0.0) {
+            currencies[def.secondaryZone] = (currencies[def.secondaryZone] ?: 0.0) + amount * def.secondaryWeight
+        }
     }
 
     fun tick(state: GameState, dtSeconds: Double, nowMs: Long = state.lastTickMs): TickResult {
@@ -160,40 +177,45 @@ object GameEngine {
             return TickResult(state.copy(lastTickMs = nowMs))
         }
 
-        val updatedRooms = state.rooms.toMutableMap()
-        val updatedResources = state.resources.toMutableMap()
+        val updatedFloors = state.floors.toMutableMap()
+        val updatedCurrencies = state.zoneCurrencies.toMutableMap()
+        val updatedSupps = state.supplements.toMutableMap()
         val events = mutableListOf<GameEvent>()
         var earnedCash = BigNum.ZERO
         var earnedReps = 0L
         var runningTotalReps = state.totalReps
+        val currYieldMult = currencyYieldMultiplier(state)
 
-        for (def in GameConfig.rooms) {
-            val roomState = updatedRooms[def.id] ?: continue
-            if (!roomState.unlocked) continue
+        for (def in GameConfig.floors) {
+            val floorState = updatedFloors[def.id] ?: continue
+            if (!floorState.unlocked) continue
 
-            val cycleSec = roomCycleSeconds(state, def.id)
+            val cycleSec = floorCycleSeconds(state, def.id)
             val progressDelta = dtSeconds / cycleSec
-            val totalProgress = roomState.cycleProgress + progressDelta
+            val totalProgress = floorState.cycleProgress + progressDelta
             val completedCycles = floor(totalProgress).toInt()
             val remainder = totalProgress - completedCycles
 
             if (completedCycles > 0) {
-                val cash = roomCashPerCycle(state, def.id) * completedCycles.toDouble()
+                val cash = floorCashPerCycle(state, def.id) * completedCycles.toDouble()
                 earnedCash += cash
                 earnedReps += completedCycles.toLong()
-                events += GameEvent.RoomCompleted(def.id, cash, completedCycles)
+                events += GameEvent.FloorCompleted(def.id, cash, completedCycles)
 
-                val prevBucket = runningTotalReps / DROP_EVERY_N_REPS
+                addWeightedCurrencies(updatedCurrencies, def, completedCycles, currYieldMult)
+
+                val prevBucket = runningTotalReps / SUPPLEMENT_EVERY_N_REPS
                 runningTotalReps += completedCycles.toLong()
-                val newBucket = runningTotalReps / DROP_EVERY_N_REPS
-                val drops = (newBucket - prevBucket).toInt()
-                if (drops > 0) {
-                    updatedResources[def.dropResource] = (updatedResources[def.dropResource] ?: 0) + drops
-                    events += GameEvent.ResourceDropped(def.dropResource, drops)
+                val newBucket = runningTotalReps / SUPPLEMENT_EVERY_N_REPS
+                val suppDrops = (newBucket - prevBucket).toInt()
+                if (suppDrops > 0) {
+                    val suppDef = GameConfig.supplements[(newBucket % GameConfig.supplements.size).toInt()]
+                    updatedSupps[suppDef.id] = (updatedSupps[suppDef.id] ?: 0) + suppDrops
+                    events += GameEvent.SupplementDropped(suppDef.id, suppDef.name)
                 }
             }
 
-            updatedRooms[def.id] = roomState.copy(cycleProgress = remainder)
+            updatedFloors[def.id] = floorState.copy(cycleProgress = remainder)
         }
 
         val cdMult = cooldownRecoveryMultiplier(state)
@@ -204,55 +226,63 @@ object GameEngine {
             )
         }
 
+        val updatedActiveSupps = state.activeSupplements.mapValues { (_, rem) ->
+            (rem - dtSeconds).coerceAtLeast(0.0)
+        }.filterValues { it > 0.0 }
+
         val nextState = state.copy(
             cash = state.cash + earnedCash,
             runCashEarned = state.runCashEarned + earnedCash,
             worldCashEarned = state.worldCashEarned + earnedCash,
             totalCashEarned = state.totalCashEarned + earnedCash,
             totalReps = state.totalReps + earnedReps,
-            rooms = updatedRooms,
+            floors = updatedFloors,
+            zoneCurrencies = updatedCurrencies,
+            supplements = updatedSupps,
+            activeSupplements = updatedActiveSupps,
             skills = updatedSkills,
-            resources = updatedResources,
             lastTickMs = nowMs
         )
         return TickResult(nextState, events)
     }
 
-    fun tapActiveRoom(state: GameState): TickResult {
-        val roomId = state.activeRoom
-        val roomState = state.rooms[roomId] ?: return TickResult(state)
-        if (!roomState.unlocked) return TickResult(state)
+    fun tapActiveFloor(state: GameState): TickResult {
+        val floorId = state.activeFloorId
+        val floorState = state.floors[floorId] ?: return TickResult(state)
+        if (!floorState.unlocked) return TickResult(state)
 
-        val def = GameConfig.roomDef(roomId)
-        var tapMult = roomState.level.toDouble() * clubMultiplier(state)
-        for (upg in GameConfig.upgrades) {
-            if (upg.kind == UpgradeKind.TAP_POWER) {
-                val lvl = state.upgrades[upg.id] ?: 0
-                tapMult *= (1.0 + lvl * upg.multiplierPerLevel)
+        val def = GameConfig.floorDef(floorId)
+        var tapMult = floorState.level.toDouble() * clubMultiplier(state)
+        for (upg in GameConfig.runUpgrades) {
+            if (upg.kind == RunUpgradeKind.TAP_POWER) {
+                val lvl = state.runUpgrades[upg.id] ?: 0
+                tapMult *= (1.0 + lvl * upg.effectPerLevel)
             }
         }
-        for (perk in GameConfig.franchisePerks) {
-            if (perk.kind == PerkKind.TAP_POWER) {
-                val lvl = state.franchisePerks[perk.id] ?: 0
+        for (perk in GameConfig.persistentUpgrades) {
+            if (perk.kind == PersistentKind.TAP_POWER) {
+                val lvl = state.persistentUpgrades[perk.id] ?: 0
                 tapMult *= (1.0 + lvl * perk.effectPerLevel)
             }
         }
         val tapCash = def.baseTapCash * tapMult
 
-        val boostedProgress = roomState.cycleProgress + 0.25
+        val boostedProgress = floorState.cycleProgress + 0.25
         val completed = floor(boostedProgress).toInt()
         val remainder = boostedProgress - completed
 
-        val events = mutableListOf<GameEvent>(GameEvent.Tapped(roomId, tapCash))
+        val events = mutableListOf<GameEvent>(GameEvent.Tapped(floorId, tapCash))
         var cycleCash = BigNum.ZERO
+        val updatedCurrencies = state.zoneCurrencies.toMutableMap()
         if (completed > 0) {
-            cycleCash = roomCashPerCycle(state, roomId) * completed.toDouble()
-            events += GameEvent.RoomCompleted(roomId, cycleCash, completed)
+            cycleCash = floorCashPerCycle(state, floorId) * completed.toDouble()
+            events += GameEvent.FloorCompleted(floorId, cycleCash, completed)
+            addWeightedCurrencies(updatedCurrencies, def, completed, currencyYieldMultiplier(state))
         }
 
         val totalGain = tapCash + cycleCash
-        val updatedRooms = state.rooms.toMutableMap()
-        updatedRooms[roomId] = roomState.copy(cycleProgress = remainder)
+        val updatedFloors = state.floors.toMutableMap()
+        updatedFloors[floorId] = floorState.copy(cycleProgress = remainder)
 
         return TickResult(
             state = state.copy(
@@ -261,49 +291,50 @@ object GameEngine {
                 worldCashEarned = state.worldCashEarned + totalGain,
                 totalCashEarned = state.totalCashEarned + totalGain,
                 totalReps = state.totalReps + 1L + completed.toLong(),
-                rooms = updatedRooms
+                floors = updatedFloors,
+                zoneCurrencies = updatedCurrencies
             ),
             events = events
         )
     }
 
-    fun selectRoom(state: GameState, roomId: RoomId): GameState {
-        val room = state.rooms[roomId] ?: return state
-        if (!room.unlocked) return state
-        return state.copy(activeRoom = roomId)
+    fun selectFloor(state: GameState, floorId: Int): GameState {
+        val floor = state.floors[floorId] ?: return state
+        if (!floor.unlocked) return state
+        return state.copy(activeFloorId = floorId)
     }
 
     fun setBuyAmount(state: GameState, buyAmount: BuyAmount): GameState =
         state.copy(buyAmount = buyAmount)
 
-    fun unlockRoom(state: GameState, roomId: RoomId): GameState {
-        val room = state.rooms[roomId] ?: return state
-        if (room.unlocked) return state
-        val def = GameConfig.roomDef(roomId)
+    fun unlockFloor(state: GameState, floorId: Int): GameState {
+        val floor = state.floors[floorId] ?: return state
+        if (floor.unlocked) return state
+        val def = GameConfig.floorDef(floorId)
         if (state.cash < def.unlockCost) return state
 
-        val updated = state.rooms.toMutableMap()
-        updated[roomId] = room.copy(unlocked = true, level = 1, cycleProgress = 0.0)
+        val updated = state.floors.toMutableMap()
+        updated[floorId] = floor.copy(unlocked = true, level = 1, cycleProgress = 0.0)
         return state.copy(
             cash = (state.cash - def.unlockCost).coerceAtLeastZero(),
-            activeRoom = roomId,
-            rooms = updated
+            activeFloorId = floorId,
+            floors = updated
         )
     }
 
-    fun previewRoomUpgrade(state: GameState, roomId: RoomId, buyAmount: BuyAmount = state.buyAmount): BulkPurchase {
-        val room = state.rooms[roomId] ?: return BulkPurchase(0, BigNum.ZERO)
-        if (!room.unlocked) return BulkPurchase(0, BigNum.ZERO)
-        val def = GameConfig.roomDef(roomId)
+    fun previewFloorUpgrade(state: GameState, floorId: Int, buyAmount: BuyAmount = state.buyAmount): BulkPurchase {
+        val floor = state.floors[floorId] ?: return BulkPurchase(0, BigNum.ZERO)
+        if (!floor.unlocked) return BulkPurchase(0, BigNum.ZERO)
+        val def = GameConfig.floorDef(floorId)
 
-        var level = room.level
+        var level = floor.level
         var remainingCash = state.cash
         var totalCost = BigNum.ZERO
         var bought = 0
         val cap = buyAmount.count
 
         while (bought < cap) {
-            val nextCost = GameConfig.roomLevelCost(def, level)
+            val nextCost = GameConfig.floorLevelCost(def, level)
             if (remainingCash < nextCost) break
             remainingCash = (remainingCash - nextCost).coerceAtLeastZero()
             totalCost += nextCost
@@ -311,99 +342,83 @@ object GameEngine {
             bought += 1
         }
         return if (bought == 0) {
-            BulkPurchase(0, GameConfig.roomLevelCost(def, room.level))
+            BulkPurchase(0, GameConfig.floorLevelCost(def, floor.level))
         } else {
             BulkPurchase(bought, totalCost)
         }
     }
 
-    fun upgradeRoom(state: GameState, roomId: RoomId, buyAmount: BuyAmount = state.buyAmount): GameState {
-        val room = state.rooms[roomId] ?: return state
-        if (!room.unlocked) return state
-        val preview = previewRoomUpgrade(state, roomId, buyAmount)
+    fun upgradeFloor(state: GameState, floorId: Int, buyAmount: BuyAmount = state.buyAmount): GameState {
+        val floor = state.floors[floorId] ?: return state
+        if (!floor.unlocked) return state
+        val preview = previewFloorUpgrade(state, floorId, buyAmount)
         if (preview.levelsBought <= 0 || state.cash < preview.totalCost) return state
 
-        val updated = state.rooms.toMutableMap()
-        updated[roomId] = room.copy(level = room.level + preview.levelsBought)
+        val updated = state.floors.toMutableMap()
+        updated[floorId] = floor.copy(level = floor.level + preview.levelsBought)
         return state.copy(
             cash = (state.cash - preview.totalCost).coerceAtLeastZero(),
-            rooms = updated
+            floors = updated
         )
     }
 
-    fun previewUpgradePurchase(state: GameState, upgradeId: String, buyAmount: BuyAmount = state.buyAmount): BulkPurchase {
-        val def = GameConfig.upgradeDef(upgradeId) ?: return BulkPurchase(0, BigNum.ZERO)
-        val room = state.rooms[def.roomId] ?: return BulkPurchase(0, BigNum.ZERO)
-        if (!room.unlocked) return BulkPurchase(0, BigNum.ZERO)
+    fun buyRunUpgrade(state: GameState, upgradeId: String): GameState {
+        val def = GameConfig.runUpgradeDef(upgradeId) ?: return state
+        val currentLevel = state.runUpgrades[upgradeId] ?: 0
+        if (currentLevel >= def.maxLevel) return state
 
-        var level = state.upgrades[upgradeId] ?: 0
-        if (level >= def.maxLevel) return BulkPurchase(0, BigNum.ZERO)
+        val cost = ceil(GameConfig.runUpgradeCost(def, currentLevel))
+        val available = state.zoneCurrencies[def.costZone] ?: 0.0
+        if (available < cost) return state
 
-        var remainingCash = state.cash
-        var totalCost = BigNum.ZERO
-        var bought = 0
-        val cap = buyAmount.count
+        val updatedCurrencies = state.zoneCurrencies.toMutableMap()
+        updatedCurrencies[def.costZone] = available - cost
+        val updatedUpgrades = state.runUpgrades.toMutableMap()
+        updatedUpgrades[upgradeId] = currentLevel + 1
 
-        while (bought < cap && level < def.maxLevel) {
-            val nextCost = GameConfig.upgradeCost(def, level)
-            if (remainingCash < nextCost) break
-            remainingCash = (remainingCash - nextCost).coerceAtLeastZero()
-            totalCost += nextCost
-            level += 1
-            bought += 1
-        }
-        return if (bought == 0) {
-            BulkPurchase(0, GameConfig.upgradeCost(def, state.upgrades[upgradeId] ?: 0))
-        } else {
-            BulkPurchase(bought, totalCost)
-        }
+        return state.copy(
+            zoneCurrencies = updatedCurrencies,
+            runUpgrades = updatedUpgrades
+        )
     }
 
-    fun buyUpgrade(state: GameState, upgradeId: String, buyAmount: BuyAmount = state.buyAmount): GameState {
-        val def = GameConfig.upgradeDef(upgradeId) ?: return state
-        val preview = previewUpgradePurchase(state, upgradeId, buyAmount)
-        if (preview.levelsBought <= 0 || state.cash < preview.totalCost) return state
+    fun buyPersistentUpgrade(state: GameState, perkId: String): GameState {
+        val def = GameConfig.persistentDef(perkId) ?: return state
+        val currentLevel = state.persistentUpgrades[perkId] ?: 0
+        if (currentLevel >= def.maxLevel) return state
+        val cost = GameConfig.persistentCost(def, currentLevel)
+        if (state.strength < cost) return state
 
-        val updatedUpgrades = state.upgrades.toMutableMap()
-        val currentLevel = state.upgrades[upgradeId] ?: 0
-        updatedUpgrades[upgradeId] = (currentLevel + preview.levelsBought).coerceAtMost(def.maxLevel)
+        val updated = state.persistentUpgrades.toMutableMap()
+        updated[perkId] = currentLevel + 1
         return state.copy(
-            cash = (state.cash - preview.totalCost).coerceAtLeastZero(),
-            upgrades = updatedUpgrades
+            strength = state.strength - cost,
+            persistentUpgrades = updated
         )
     }
 
     fun recruitGymBro(state: GameState, broId: String): GameState {
         val def = GameConfig.broDef(broId) ?: return state
-        val room = state.rooms[def.roomId] ?: return state
-        if (!room.unlocked || room.broRecruited) return state
-        if (state.cash < def.recruitCost) return state
+        if (broId in state.recruitedBros) return state
+        val zoneUnlocked = GameConfig.floors.any { it.zoneId == def.zoneId && state.floors[it.id]?.unlocked == true }
+        if (!zoneUnlocked || state.cash < def.recruitCost) return state
 
-        val updatedRooms = state.rooms.toMutableMap()
-        updatedRooms[def.roomId] = room.copy(broRecruited = true)
         return state.copy(
             cash = (state.cash - def.recruitCost).coerceAtLeastZero(),
-            rooms = updatedRooms
+            recruitedBros = state.recruitedBros + broId
         )
     }
 
     fun starUpGymBro(state: GameState, broId: String): GameState {
-        val def = GameConfig.broDef(broId) ?: return state
-        val room = state.rooms[def.roomId] ?: return state
-        if (!room.unlocked || !room.broRecruited) return state
-
+        if (broId !in state.recruitedBros) return state
         val currentStars = state.broStars[broId] ?: 0
         val cost = GameConfig.broStarCost(currentStars)
-        val available = state.resources[def.starResource] ?: 0
-        if (available < cost) return state
+        if (state.strength < cost) return state
 
-        val updatedResources = state.resources.toMutableMap()
-        updatedResources[def.starResource] = available - cost
         val updatedStars = state.broStars.toMutableMap()
         updatedStars[broId] = currentStars + 1
-
         return state.copy(
-            resources = updatedResources,
+            strength = state.strength - cost,
             broStars = updatedStars
         )
     }
@@ -417,11 +432,14 @@ object GameEngine {
         if (def.instantBurstCycles > 0) {
             var burstCash = BigNum.ZERO
             var burstReps = 0L
-            for (roomDef in GameConfig.rooms) {
-                val room = nextState.rooms[roomDef.id] ?: continue
-                if (room.unlocked) {
-                    burstCash += roomCashPerCycle(nextState, roomDef.id) * def.instantBurstCycles.toDouble()
+            val updatedCurrencies = nextState.zoneCurrencies.toMutableMap()
+            val currYieldMult = currencyYieldMultiplier(nextState)
+            for (floorDef in GameConfig.floors) {
+                val floor = nextState.floors[floorDef.id] ?: continue
+                if (floor.unlocked) {
+                    burstCash += floorCashPerCycle(nextState, floorDef.id) * def.instantBurstCycles.toDouble()
                     burstReps += def.instantBurstCycles.toLong()
+                    addWeightedCurrencies(updatedCurrencies, floorDef, def.instantBurstCycles, currYieldMult)
                 }
             }
             nextState = nextState.copy(
@@ -429,7 +447,8 @@ object GameEngine {
                 runCashEarned = nextState.runCashEarned + burstCash,
                 worldCashEarned = nextState.worldCashEarned + burstCash,
                 totalCashEarned = nextState.totalCashEarned + burstCash,
-                totalReps = nextState.totalReps + burstReps
+                totalReps = nextState.totalReps + burstReps,
+                zoneCurrencies = updatedCurrencies
             )
         }
 
@@ -441,48 +460,65 @@ object GameEngine {
         return nextState.copy(skills = updatedSkills)
     }
 
-    fun prestigePreviewCards(state: GameState): Int {
+    fun useSupplement(state: GameState, supplementId: String): GameState {
+        val def = GameConfig.supplementDef(supplementId) ?: return state
+        val count = state.supplements[supplementId] ?: 0
+        if (count <= 0) return state
+
+        val updatedCounts = state.supplements.toMutableMap()
+        updatedCounts[supplementId] = count - 1
+
+        return when (def.kind) {
+            SupplementKind.SPEED_BOOST, SupplementKind.CASH_BOOST -> {
+                val updatedActive = state.activeSupplements.toMutableMap()
+                updatedActive[supplementId] = (updatedActive[supplementId] ?: 0.0) + def.durationSeconds
+                state.copy(supplements = updatedCounts, activeSupplements = updatedActive)
+            }
+            SupplementKind.COOLDOWN_RESET -> {
+                val updatedSkills = state.skills.mapValues { (_, s) ->
+                    s.copy(cooldownRemainingSec = s.cooldownRemainingSec * (1.0 - def.multiplier))
+                }
+                state.copy(supplements = updatedCounts, skills = updatedSkills)
+            }
+        }
+    }
+
+    fun prestigePreviewStrength(state: GameState): Int {
         val ratio = (state.runCashEarned / PRESTIGE_BASE_CASH).toDouble()
         if (ratio < 1.0) return 0
-        return floor(ratio.pow(0.4)).toInt().coerceAtLeast(1)
+        var gainMult = 1.0
+        for (perk in GameConfig.persistentUpgrades) {
+            if (perk.kind == PersistentKind.STRENGTH_GAIN) {
+                val lvl = state.persistentUpgrades[perk.id] ?: 0
+                gainMult += lvl * perk.effectPerLevel
+            }
+        }
+        return floor(ratio.pow(0.4) * gainMult).toInt().coerceAtLeast(1)
     }
 
     fun prestige(state: GameState): GameState {
-        val earnedCards = prestigePreviewCards(state)
-        if (earnedCards <= 0) return state
+        val earnedStrength = prestigePreviewStrength(state)
+        if (earnedStrength <= 0) return state
 
-        val seedLevel = state.franchisePerks["perk_seed_cash"] ?: 0
-        val startingCash = BigNum.of(seedLevel * 150.0)
+        val seedLevel = state.persistentUpgrades["str_seed_cash"] ?: 0
+        val startingCash = BigNum.of(seedLevel * 200.0)
 
         return state.copy(
             cash = startingCash,
             runCashEarned = BigNum.ZERO,
-            activeRoom = RoomId.LOCKER,
-            rooms = GameState.defaultRooms(),
-            upgrades = emptyMap(),
+            activeFloorId = 0,
+            floors = GameState.defaultFloors(),
+            zoneCurrencies = emptyMap(),
+            runUpgrades = emptyMap(),
+            recruitedBros = emptySet(),
             skills = emptyMap(),
             prestigeCount = state.prestigeCount + 1,
-            prCards = state.prCards + earnedCards
-        )
-    }
-
-    fun buyFranchisePerk(state: GameState, perkId: String): GameState {
-        val def = GameConfig.perkDef(perkId) ?: return state
-        val currentLevel = state.franchisePerks[perkId] ?: 0
-        if (currentLevel >= def.maxLevel) return state
-        val cost = GameConfig.perkCardCost(def, currentLevel)
-        if (state.prCards < cost) return state
-
-        val updated = state.franchisePerks.toMutableMap()
-        updated[perkId] = currentLevel + 1
-        return state.copy(
-            prCards = state.prCards - cost,
-            franchisePerks = updated
+            strength = state.strength + earnedStrength
         )
     }
 
     fun canPromoteWorld(state: GameState): Boolean {
-        val next = state.clubTier.next() ?: return false
+        state.clubTier.next() ?: return false
         return state.worldCashEarned >= state.clubTier.promotionGateCash
     }
 
@@ -490,23 +526,21 @@ object GameEngine {
         val nextTier = state.clubTier.next() ?: return state
         if (!canPromoteWorld(state)) return state
 
-        val updatedResources = state.resources.toMutableMap()
-        val currentShards = updatedResources[ResourceType.TROPHY_SHARDS] ?: 0
-        updatedResources[ResourceType.TROPHY_SHARDS] = currentShards + state.clubTier.trophyShardReward
-
         return state.copy(
             cash = BigNum.ZERO,
             runCashEarned = BigNum.ZERO,
             worldCashEarned = BigNum.ZERO,
-            activeRoom = RoomId.LOCKER,
-            rooms = GameState.defaultRooms(),
-            upgrades = emptyMap(),
+            activeFloorId = 0,
+            floors = GameState.defaultFloors(),
+            zoneCurrencies = emptyMap(),
+            runUpgrades = emptyMap(),
+            persistentUpgrades = emptyMap(),
+            recruitedBros = emptySet(),
             skills = emptyMap(),
-            franchisePerks = emptyMap(),
-            prCards = 0,
+            strength = 0,
             prestigeCount = 0,
-            clubTier = nextTier,
-            resources = updatedResources
+            trophyShards = state.trophyShards + state.clubTier.trophyShardReward,
+            clubTier = nextTier
         )
     }
 
@@ -519,9 +553,8 @@ object GameEngine {
             return OfflineSummary(state.copy(lastTickMs = nowMs), 0.0, BigNum.ZERO)
         }
         val elapsed = ((nowMs - state.lastTickMs) / 1000.0).coerceIn(0.0, maxOfflineSeconds)
-        val effectiveElapsed = elapsed * offlineGainMultiplier(state)
         val before = state.cash
-        val result = tick(state, effectiveElapsed, nowMs)
+        val result = tick(state, elapsed, nowMs)
         val gained = (result.state.cash - before).coerceAtLeastZero()
         return OfflineSummary(result.state, elapsed, gained)
     }

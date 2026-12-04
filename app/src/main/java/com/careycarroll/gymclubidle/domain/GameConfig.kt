@@ -4,24 +4,23 @@ import kotlinx.serialization.Serializable
 import kotlin.math.pow
 
 @Serializable
-enum class RoomId {
-    LOCKER,
-    CARDIO,
-    CYCLE,
-    DUMBBELL,
-    HEAVY_LIFT,
-    YOGA,
-    POOL,
-    SAUNA,
-    POSING
-}
-
-@Serializable
-enum class ResourceType(val label: String) {
-    CHALK("Chalk"),
-    PLATES("Plates"),
-    PROTEIN("Protein"),
-    TROPHY_SHARDS("Trophy Shards")
+enum class ZoneId(
+    val displayName: String,
+    val subtitle: String,
+    val currencyName: String
+) {
+    LOCKER("Locker Room", "Hygiene & Check-In", "Towels"),
+    BODYWEIGHT("Bodyweight", "Calisthenics Basics", "Reps"),
+    CARDIO("Cardio Room", "Endurance & Conditioning", "Sweat"),
+    CYCLE("Cycle Studio", "Spin Bikes & Sprints", "Watts"),
+    DUMBBELL("Dumbbell Room", "Free Weights & Hypertrophy", "Grips"),
+    BENCH("Bench Zone", "Flat, Incline & Decline", "Plates"),
+    POWER_RACK("Power Rack", "Squats, Bench & Deadlifts", "Chalk"),
+    CROSSFIT("CrossFit", "WODs, Ropes & Sleds", "Grit"),
+    YOGA("Yoga Studio", "Mobility & Recovery", "Focus"),
+    POOL("Lap Pool", "Endurance Lanes", "Laps"),
+    SAUNA("Sauna", "Heat & Recovery", "Steam"),
+    POSING("Posing Room", "Mirrors & Stage", "Gold")
 }
 
 @Serializable
@@ -41,19 +40,19 @@ enum class ClubTier(
     COLLEGE_REC(
         displayName = "College Rec Center",
         baseMultiplier = 1.0,
-        promotionGateCash = BigNum.of(100_000.0),
+        promotionGateCash = BigNum.of(250_000.0),
         trophyShardReward = 5
     ),
     PRO_FACILITY(
         displayName = "Pro Training Facility",
         baseMultiplier = 5.0,
-        promotionGateCash = BigNum.of(5_000_000.0),
+        promotionGateCash = BigNum.of(25_000_000.0),
         trophyShardReward = 15
     ),
     METRO_CLUB(
         displayName = "Metro Athletic Club",
         baseMultiplier = 25.0,
-        promotionGateCash = BigNum.of(250_000_000.0),
+        promotionGateCash = BigNum.of(2_500_000_000.0),
         trophyShardReward = 40
     ),
     APEX_MEGA_CLUB(
@@ -66,48 +65,70 @@ enum class ClubTier(
     fun next(): ClubTier? = entries.getOrNull(ordinal + 1)
 }
 
-data class RoomDef(
-    val id: RoomId,
+data class FloorDef(
+    val id: Int,
+    val zoneId: ZoneId,
     val name: String,
-    val subtitle: String,
     val unlockCost: BigNum,
     val baseLevelCost: BigNum,
     val levelCostGrowth: Double,
     val baseCashPerCycle: BigNum,
     val baseCycleSeconds: Double,
     val baseTapCash: BigNum,
-    val dropResource: ResourceType
+    val primaryZone: ZoneId,
+    val primaryWeight: Double,
+    val secondaryZone: ZoneId?,
+    val secondaryWeight: Double
 )
 
-enum class UpgradeKind {
-    SPEED,
-    YIELD,
+enum class RunUpgradeKind {
+    CLUB_CASH,
+    CYCLE_SPEED,
     TAP_POWER,
-    CLUB_MULTIPLIER
+    CURRENCY_YIELD,
+    COOLDOWN_SPEED
 }
 
-data class UpgradeDef(
+data class RunUpgradeDef(
     val id: String,
-    val roomId: RoomId,
     val name: String,
     val description: String,
-    val kind: UpgradeKind,
-    val baseCost: BigNum,
+    val kind: RunUpgradeKind,
+    val costZone: ZoneId,
+    val baseCost: Double,
     val costGrowth: Double,
-    val multiplierPerLevel: Double,
-    val maxLevel: Int = 100
+    val effectPerLevel: Double,
+    val maxLevel: Int = 50
+)
+
+enum class PersistentKind {
+    STARTING_CASH,
+    CLUB_YIELD,
+    TAP_POWER,
+    COOLDOWN_RECOVERY,
+    STRENGTH_GAIN
+}
+
+data class PersistentUpgradeDef(
+    val id: String,
+    val name: String,
+    val description: String,
+    val kind: PersistentKind,
+    val baseStrengthCost: Int,
+    val costStep: Int,
+    val effectPerLevel: Double,
+    val maxLevel: Int = 25
 )
 
 data class GymBroDef(
     val id: String,
-    val roomId: RoomId,
+    val zoneId: ZoneId,
     val name: String,
     val role: String,
     val hypeLine: String,
     val recruitCost: BigNum,
     val speedMultiplier: Double,
-    val yieldMultiplier: Double,
-    val starResource: ResourceType
+    val yieldMultiplier: Double
 )
 
 data class SkillDef(
@@ -120,252 +141,249 @@ data class SkillDef(
     val instantBurstCycles: Int = 0
 )
 
-enum class PerkKind {
-    STARTING_CASH,
-    CLUB_YIELD,
-    TAP_POWER,
-    COOLDOWN_RECOVERY
+enum class SupplementKind {
+    SPEED_BOOST,
+    CASH_BOOST,
+    COOLDOWN_RESET
 }
 
-data class PerkDef(
+data class SupplementDef(
     val id: String,
     val name: String,
     val description: String,
-    val kind: PerkKind,
-    val baseCardCost: Int,
-    val costStep: Int,
-    val effectPerLevel: Double,
-    val maxLevel: Int = 20
+    val kind: SupplementKind,
+    val durationSeconds: Double,
+    val multiplier: Double
 )
 
 object GameConfig {
-    val rooms: List<RoomDef> = listOf(
-        RoomDef(
-            id = RoomId.LOCKER,
-            name = "Locker Room",
-            subtitle = "Hygiene & Check-In",
-            unlockCost = BigNum.ZERO,
-            baseLevelCost = BigNum.of(10.0),
-            levelCostGrowth = 1.15,
-            baseCashPerCycle = BigNum.of(4.0),
-            baseCycleSeconds = 2.0,
-            baseTapCash = BigNum.of(1.0),
-            dropResource = ResourceType.CHALK
-        ),
-        RoomDef(
-            id = RoomId.CARDIO,
-            name = "Cardio Room",
-            subtitle = "Treadmills & Rowers",
-            unlockCost = BigNum.of(60.0),
-            baseLevelCost = BigNum.of(45.0),
-            levelCostGrowth = 1.16,
-            baseCashPerCycle = BigNum.of(18.0),
-            baseCycleSeconds = 2.4,
-            baseTapCash = BigNum.of(4.0),
-            dropResource = ResourceType.CHALK
-        ),
-        RoomDef(
-            id = RoomId.CYCLE,
-            name = "Cycle Studio",
-            subtitle = "Spin Bikes & Sprints",
-            unlockCost = BigNum.of(350.0),
-            baseLevelCost = BigNum.of(220.0),
-            levelCostGrowth = 1.16,
-            baseCashPerCycle = BigNum.of(75.0),
-            baseCycleSeconds = 2.2,
-            baseTapCash = BigNum.of(15.0),
-            dropResource = ResourceType.PROTEIN
-        ),
-        RoomDef(
-            id = RoomId.DUMBBELL,
-            name = "Dumbbell Room",
-            subtitle = "Racks & Benches",
-            unlockCost = BigNum.of(1_800.0),
-            baseLevelCost = BigNum.of(950.0),
-            levelCostGrowth = 1.17,
-            baseCashPerCycle = BigNum.of(320.0),
-            baseCycleSeconds = 2.8,
-            baseTapCash = BigNum.of(55.0),
-            dropResource = ResourceType.PLATES
-        ),
-        RoomDef(
-            id = RoomId.HEAVY_LIFT,
-            name = "Heavy Lift",
-            subtitle = "Power Racks & PRs",
-            unlockCost = BigNum.of(9_500.0),
-            baseLevelCost = BigNum.of(4_800.0),
-            levelCostGrowth = 1.17,
-            baseCashPerCycle = BigNum.of(1_450.0),
-            baseCycleSeconds = 3.2,
-            baseTapCash = BigNum.of(220.0),
-            dropResource = ResourceType.PLATES
-        ),
-        RoomDef(
-            id = RoomId.YOGA,
-            name = "Yoga Studio",
-            subtitle = "Mobility & Recovery",
-            unlockCost = BigNum.of(55_000.0),
-            baseLevelCost = BigNum.of(24_000.0),
-            levelCostGrowth = 1.18,
-            baseCashPerCycle = BigNum.of(6_800.0),
-            baseCycleSeconds = 3.0,
-            baseTapCash = BigNum.of(900.0),
-            dropResource = ResourceType.PROTEIN
-        ),
-        RoomDef(
-            id = RoomId.POOL,
-            name = "Lap Pool",
-            subtitle = "Endurance Lanes",
-            unlockCost = BigNum.of(320_000.0),
-            baseLevelCost = BigNum.of(130_000.0),
-            levelCostGrowth = 1.18,
-            baseCashPerCycle = BigNum.of(34_000.0),
-            baseCycleSeconds = 3.5,
-            baseTapCash = BigNum.of(4_000.0),
-            dropResource = ResourceType.PROTEIN
-        ),
-        RoomDef(
-            id = RoomId.SAUNA,
-            name = "Sauna",
-            subtitle = "Steam & Recovery",
-            unlockCost = BigNum.of(1_800_000.0),
-            baseLevelCost = BigNum.of(750_000.0),
-            levelCostGrowth = 1.19,
-            baseCashPerCycle = BigNum.of(175_000.0),
-            baseCycleSeconds = 4.0,
-            baseTapCash = BigNum.of(18_000.0),
-            dropResource = ResourceType.CHALK
-        ),
-        RoomDef(
-            id = RoomId.POSING,
-            name = "Posing Room",
-            subtitle = "Mirrors & Stage",
-            unlockCost = BigNum.of(12_000_000.0),
-            baseLevelCost = BigNum.of(4_500_000.0),
-            levelCostGrowth = 1.20,
-            baseCashPerCycle = BigNum.of(950_000.0),
-            baseCycleSeconds = 4.5,
-            baseTapCash = BigNum.of(85_000.0),
-            dropResource = ResourceType.PLATES
-        )
+
+    private val floorNamesByZone: Map<ZoneId, List<String>> = mapOf(
+        ZoneId.LOCKER to listOf("Check-In Desk", "Main Lockers", "Recovery Showers"),
+        ZoneId.BODYWEIGHT to listOf("Push-Ups Mat", "Sit-Ups Corner", "Pull-Up Rig"),
+        ZoneId.CARDIO to listOf("Treadmills", "Rowing Ergometers", "Stair Climbers"),
+        ZoneId.CYCLE to listOf("Warm-Up Spin", "Hill Climb", "Sprint Intervals"),
+        ZoneId.DUMBBELL to listOf("Curl Racks", "Shoulder Press", "Farmers Walk"),
+        ZoneId.BENCH to listOf("Flat Bench", "Incline Bench", "Decline Bench"),
+        ZoneId.POWER_RACK to listOf("Back Squat Rack", "Deadlift Platform", "Overhead Press"),
+        ZoneId.CROSSFIT to listOf("Box Jumps", "Rope Climbs", "Turf Sleds"),
+        ZoneId.YOGA to listOf("Mobility Flow", "Breathwork", "Core Balance"),
+        ZoneId.POOL to listOf("Freestyle Lane", "Kickboard Drills", "Endurance Sets"),
+        ZoneId.SAUNA to listOf("Cedar Benches", "Hot Stones", "Cold Plunge"),
+        ZoneId.POSING to listOf("Mirror Wall", "Stage Spotlights", "Championship Stage")
     )
 
-    private val roomById = rooms.associateBy { it.id }
+    val floors: List<FloorDef> = buildFloors()
 
-    fun roomDef(id: RoomId): RoomDef = roomById.getValue(id)
+    private fun buildFloors(): List<FloorDef> {
+        val result = mutableListOf<FloorDef>()
+        val zones = ZoneId.entries
+        var idx = 0
+        for (zIdx in zones.indices) {
+            val zone = zones[zIdx]
+            val nextZone = zones.getOrNull(zIdx + 1)
+            val names = floorNamesByZone.getValue(zone)
+            for (fIdx in names.indices) {
+                val unlockCost = if (idx == 0) {
+                    BigNum.ZERO
+                } else {
+                    BigNum.of(45.0 * 2.15.pow(idx - 1))
+                }
+                val baseLevelCost = BigNum.of(10.0 * 2.05.pow(idx))
+                val baseCash = BigNum.of(4.0 * 1.92.pow(idx))
+                val baseTap = BigNum.of(1.0 * 1.85.pow(idx))
+                val cycleSec = 2.0 + (zIdx * 0.18) + (fIdx * 0.1)
 
-    val upgrades: List<UpgradeDef> = listOf(
-        UpgradeDef(
-            id = "locker_towels",
-            roomId = RoomId.LOCKER,
+                val (pZone, pWeight, sZone, sWeight) = when {
+                    idx == 0 -> Quad(zone, 1.0, null, 0.0)
+                    nextZone != null && fIdx == 0 -> Quad(zone, 0.80, nextZone, 0.20)
+                    nextZone != null && fIdx == 1 -> Quad(zone, 0.50, nextZone, 0.50)
+                    nextZone != null && fIdx == 2 -> Quad(zone, 0.20, nextZone, 0.80)
+                    fIdx == 0 -> Quad(zone, 0.80, ZoneId.POWER_RACK, 0.20)
+                    fIdx == 1 -> Quad(zone, 0.50, ZoneId.BENCH, 0.50)
+                    else -> Quad(zone, 1.0, null, 0.0)
+                }
+
+                result += FloorDef(
+                    id = idx,
+                    zoneId = zone,
+                    name = names[fIdx],
+                    unlockCost = unlockCost,
+                    baseLevelCost = baseLevelCost,
+                    levelCostGrowth = 1.15,
+                    baseCashPerCycle = baseCash,
+                    baseCycleSeconds = cycleSec,
+                    baseTapCash = baseTap,
+                    primaryZone = pZone,
+                    primaryWeight = pWeight,
+                    secondaryZone = sZone,
+                    secondaryWeight = sWeight
+                )
+                idx++
+            }
+        }
+        return result
+    }
+
+    private data class Quad(
+        val pZone: ZoneId,
+        val pWeight: Double,
+        val sZone: ZoneId?,
+        val sWeight: Double
+    )
+
+    fun floorDef(id: Int): FloorDef = floors[id.coerceIn(0, floors.lastIndex)]
+
+    val runUpgrades: List<RunUpgradeDef> = listOf(
+        RunUpgradeDef(
+            id = "run_cash_tow",
             name = "Fresh Towel Service",
-            description = "+25% Locker Room cash per level",
-            kind = UpgradeKind.YIELD,
-            baseCost = BigNum.of(25.0),
-            costGrowth = 1.35,
-            multiplierPerLevel = 0.25
+            description = "+25% All-Club Cash per level",
+            kind = RunUpgradeKind.CLUB_CASH,
+            costZone = ZoneId.LOCKER,
+            baseCost = 5.0,
+            costGrowth = 1.45,
+            effectPerLevel = 0.25
         ),
-        UpgradeDef(
-            id = "locker_turnstile",
-            roomId = RoomId.LOCKER,
-            name = "Express Check-In",
-            description = "+15% Locker Room speed per level",
-            kind = UpgradeKind.SPEED,
-            baseCost = BigNum.of(40.0),
-            costGrowth = 1.40,
-            multiplierPerLevel = 0.15
+        RunUpgradeDef(
+            id = "run_tap_rep",
+            name = "Form & Tempo",
+            description = "+40% Tap Power per level",
+            kind = RunUpgradeKind.TAP_POWER,
+            costZone = ZoneId.BODYWEIGHT,
+            baseCost = 6.0,
+            costGrowth = 1.45,
+            effectPerLevel = 0.40
         ),
-        UpgradeDef(
-            id = "cardio_belts",
-            roomId = RoomId.CARDIO,
-            name = "Pro Treadmill Belts",
-            description = "+15% Cardio speed per level",
-            kind = UpgradeKind.SPEED,
-            baseCost = BigNum.of(120.0),
-            costGrowth = 1.38,
-            multiplierPerLevel = 0.15
+        RunUpgradeDef(
+            id = "run_spd_sweat",
+            name = "Cardio Conditioning",
+            description = "+12% All-Floor Speed per level",
+            kind = RunUpgradeKind.CYCLE_SPEED,
+            costZone = ZoneId.CARDIO,
+            baseCost = 6.0,
+            costGrowth = 1.50,
+            effectPerLevel = 0.12
         ),
-        UpgradeDef(
-            id = "cycle_cadence",
-            roomId = RoomId.CYCLE,
-            name = "Cadence Sync",
-            description = "+30% Cycle Studio cash per level",
-            kind = UpgradeKind.YIELD,
-            baseCost = BigNum.of(650.0),
-            costGrowth = 1.38,
-            multiplierPerLevel = 0.30
+        RunUpgradeDef(
+            id = "run_yield_watts",
+            name = "Dynamo Generators",
+            description = "+25% Zone Currency Drops per level",
+            kind = RunUpgradeKind.CURRENCY_YIELD,
+            costZone = ZoneId.CYCLE,
+            baseCost = 8.0,
+            costGrowth = 1.50,
+            effectPerLevel = 0.25
         ),
-        UpgradeDef(
-            id = "dumbbell_urethane",
-            roomId = RoomId.DUMBBELL,
-            name = "Urethane Dumbbells",
-            description = "+30% Dumbbell cash per level",
-            kind = UpgradeKind.YIELD,
-            baseCost = BigNum.of(3_200.0),
-            costGrowth = 1.40,
-            multiplierPerLevel = 0.30
+        RunUpgradeDef(
+            id = "run_cash_grips",
+            name = "Knurled Grips",
+            description = "+35% All-Club Cash per level",
+            kind = RunUpgradeKind.CLUB_CASH,
+            costZone = ZoneId.DUMBBELL,
+            baseCost = 10.0,
+            costGrowth = 1.50,
+            effectPerLevel = 0.35
         ),
-        UpgradeDef(
-            id = "heavy_chalk",
-            roomId = RoomId.HEAVY_LIFT,
+        RunUpgradeDef(
+            id = "run_tap_plates",
+            name = "Calibrated Plates",
+            description = "+50% Tap Power per level",
+            kind = RunUpgradeKind.TAP_POWER,
+            costZone = ZoneId.BENCH,
+            baseCost = 10.0,
+            costGrowth = 1.55,
+            effectPerLevel = 0.50
+        ),
+        RunUpgradeDef(
+            id = "run_spd_chalk",
             name = "Competition Chalk",
-            description = "+40% Tap power & Heavy Lift yield",
-            kind = UpgradeKind.TAP_POWER,
-            baseCost = BigNum.of(15_000.0),
-            costGrowth = 1.42,
-            multiplierPerLevel = 0.40
+            description = "+15% All-Floor Speed per level",
+            kind = RunUpgradeKind.CYCLE_SPEED,
+            costZone = ZoneId.POWER_RACK,
+            baseCost = 12.0,
+            costGrowth = 1.55,
+            effectPerLevel = 0.15
         ),
-        UpgradeDef(
-            id = "club_branding",
-            roomId = RoomId.LOCKER,
-            name = "Club Branding",
-            description = "+15% All-Room club revenue per level",
-            kind = UpgradeKind.CLUB_MULTIPLIER,
-            baseCost = BigNum.of(250.0),
-            costGrowth = 1.65,
-            multiplierPerLevel = 0.15,
-            maxLevel = 50
+        RunUpgradeDef(
+            id = "run_cd_focus",
+            name = "Mind-Muscle Focus",
+            description = "+15% Skill Cooldown Recovery per level",
+            kind = RunUpgradeKind.COOLDOWN_SPEED,
+            costZone = ZoneId.YOGA,
+            baseCost = 12.0,
+            costGrowth = 1.55,
+            effectPerLevel = 0.15
         )
     )
 
-    private val upgradeById = upgrades.associateBy { it.id }
+    private val runUpgradeById = runUpgrades.associateBy { it.id }
 
-    fun upgradeDef(id: String): UpgradeDef? = upgradeById[id]
+    fun runUpgradeDef(id: String): RunUpgradeDef? = runUpgradeById[id]
+
+    val persistentUpgrades: List<PersistentUpgradeDef> = listOf(
+        PersistentUpgradeDef(
+            id = "str_club_yield",
+            name = "Iron Legacy",
+            description = "+30% All-Club Cash per level (Permanent)",
+            kind = PersistentKind.CLUB_YIELD,
+            baseStrengthCost = 2,
+            costStep = 2,
+            effectPerLevel = 0.30
+        ),
+        PersistentUpgradeDef(
+            id = "str_seed_cash",
+            name = "Seed Capital",
+            description = "Start every run with +$200 cash per level",
+            kind = PersistentKind.STARTING_CASH,
+            baseStrengthCost = 1,
+            costStep = 1,
+            effectPerLevel = 200.0
+        ),
+        PersistentUpgradeDef(
+            id = "str_tap_power",
+            name = "Explosive Reps",
+            description = "+50% Tap Cash per level (Permanent)",
+            kind = PersistentKind.TAP_POWER,
+            baseStrengthCost = 2,
+            costStep = 2,
+            effectPerLevel = 0.50
+        ),
+        PersistentUpgradeDef(
+            id = "str_cooldown",
+            name = "Active Recovery",
+            description = "+15% Skill Cooldown Speed per level",
+            kind = PersistentKind.COOLDOWN_RECOVERY,
+            baseStrengthCost = 3,
+            costStep = 3,
+            effectPerLevel = 0.15,
+            maxLevel = 10
+        ),
+        PersistentUpgradeDef(
+            id = "str_gain",
+            name = "Hypertrophy Mastery",
+            description = "+20% Strength earned on Prestige per level",
+            kind = PersistentKind.STRENGTH_GAIN,
+            baseStrengthCost = 4,
+            costStep = 4,
+            effectPerLevel = 0.20,
+            maxLevel = 15
+        )
+    )
+
+    private val persistentById = persistentUpgrades.associateBy { it.id }
+
+    fun persistentDef(id: String): PersistentUpgradeDef? = persistentById[id]
 
     val gymBros: List<GymBroDef> = listOf(
-        GymBroDef(
-            id = "bro_joe",
-            roomId = RoomId.LOCKER,
-            name = "Janitor Joe",
-            role = "Locker Captain",
-            hypeLine = "FLOOR IS SPOTLESS!",
-            recruitCost = BigNum.of(150.0),
-            speedMultiplier = 1.25,
-            yieldMultiplier = 1.50,
-            starResource = ResourceType.CHALK
-        ),
-        GymBroDef(
-            id = "bro_cardio",
-            roomId = RoomId.CARDIO,
-            name = "Pace Setter Sam",
-            role = "Cardio Pacer",
-            hypeLine = "NO DAYS OFF!",
-            recruitCost = BigNum.of(900.0),
-            speedMultiplier = 1.30,
-            yieldMultiplier = 1.50,
-            starResource = ResourceType.CHALK
-        ),
-        GymBroDef(
-            id = "bro_chad",
-            roomId = RoomId.HEAVY_LIFT,
-            name = "Spotter Chad",
-            role = "PR Spotter",
-            hypeLine = "LIGHTWEIGHT BABY!",
-            recruitCost = BigNum.of(28_000.0),
-            speedMultiplier = 1.35,
-            yieldMultiplier = 1.75,
-            starResource = ResourceType.PLATES
-        )
+        GymBroDef("bro_joe", ZoneId.LOCKER, "Janitor Joe", "Locker Captain", "FLOOR IS SPOTLESS!", BigNum.of(150.0), 1.25, 1.50),
+        GymBroDef("bro_bw", ZoneId.BODYWEIGHT, "Calisthenics Kai", "Bar Star", "CLEAN FORM!", BigNum.of(800.0), 1.25, 1.60),
+        GymBroDef("bro_cardio", ZoneId.CARDIO, "Pace Setter Sam", "Cardio Pacer", "NO DAYS OFF!", BigNum.of(5_000.0), 1.30, 1.60),
+        GymBroDef("bro_cycle", ZoneId.CYCLE, "Cadence Chloe", "Spin Lead", "CRANK THE DIAL!", BigNum.of(40_000.0), 1.30, 1.65),
+        GymBroDef("bro_db", ZoneId.DUMBBELL, "Pump Pete", "Dumbbell Coach", "CHEST UP!", BigNum.of(350_000.0), 1.30, 1.70),
+        GymBroDef("bro_bench", ZoneId.BENCH, "Spotter Ben", "Bench Specialist", "ALL YOU BRO!", BigNum.of(3_000_000.0), 1.35, 1.75),
+        GymBroDef("bro_chad", ZoneId.POWER_RACK, "Spotter Chad", "PR Spotter", "LIGHTWEIGHT BABY!", BigNum.of(25_000_000.0), 1.35, 1.85),
+        GymBroDef("bro_cf", ZoneId.CROSSFIT, "WOD Maya", "CrossFit Coach", "ONE MORE REP!", BigNum.of(220_000_000.0), 1.40, 1.90)
     )
 
     private val broById = gymBros.associateBy { it.id }
@@ -376,7 +394,7 @@ object GameConfig {
         SkillDef(
             id = "pre_workout",
             name = "Pre-Workout Surge",
-            description = "2x club revenue for 15s",
+            description = "2x club cash for 15s",
             durationSeconds = 15.0,
             cooldownSeconds = 45.0,
             rateMultiplier = 2.0
@@ -384,7 +402,7 @@ object GameConfig {
         SkillDef(
             id = "pr_hype",
             name = "PR Hype",
-            description = "3x club revenue for 10s",
+            description = "3x club cash for 10s",
             durationSeconds = 10.0,
             cooldownSeconds = 75.0,
             rateMultiplier = 3.0
@@ -392,7 +410,7 @@ object GameConfig {
         SkillDef(
             id = "drop_set",
             name = "Drop Set",
-            description = "Instantly complete 3 cycles in all unlocked rooms",
+            description = "Instantly complete 3 cycles in all unlocked floors",
             durationSeconds = 0.0,
             cooldownSeconds = 60.0,
             rateMultiplier = 1.0,
@@ -404,60 +422,45 @@ object GameConfig {
 
     fun skillDef(id: String): SkillDef? = skillById[id]
 
-    val franchisePerks: List<PerkDef> = listOf(
-        PerkDef(
-            id = "perk_club_yield",
-            name = "Franchise Brand",
-            description = "+25% club revenue per level",
-            kind = PerkKind.CLUB_YIELD,
-            baseCardCost = 2,
-            costStep = 2,
-            effectPerLevel = 0.25
+    val supplements: List<SupplementDef> = listOf(
+        SupplementDef(
+            id = "supp_preworkout",
+            name = "Pre-Workout Scoop",
+            description = "2x All-Floor Speed for 60s",
+            kind = SupplementKind.SPEED_BOOST,
+            durationSeconds = 60.0,
+            multiplier = 2.0
         ),
-        PerkDef(
-            id = "perk_seed_cash",
-            name = "Seed Capital",
-            description = "Start every run with +$150 cash per level",
-            kind = PerkKind.STARTING_CASH,
-            baseCardCost = 1,
-            costStep = 1,
-            effectPerLevel = 150.0
+        SupplementDef(
+            id = "supp_creatine",
+            name = "Creatine Dose",
+            description = "2x All-Club Cash for 60s",
+            kind = SupplementKind.CASH_BOOST,
+            durationSeconds = 60.0,
+            multiplier = 2.0
         ),
-        PerkDef(
-            id = "perk_tap_power",
-            name = "Explosive Reps",
-            description = "+50% tap cash per level",
-            kind = PerkKind.TAP_POWER,
-            baseCardCost = 2,
-            costStep = 2,
-            effectPerLevel = 0.50
-        ),
-        PerkDef(
-            id = "perk_cooldown",
-            name = "Active Recovery",
-            description = "+15% skill cooldown speed per level",
-            kind = PerkKind.COOLDOWN_RECOVERY,
-            baseCardCost = 3,
-            costStep = 3,
-            effectPerLevel = 0.15,
-            maxLevel = 10
+        SupplementDef(
+            id = "supp_electrolytes",
+            name = "Electrolyte Mix",
+            description = "Instantly refreshes 50% of all skill cooldowns",
+            kind = SupplementKind.COOLDOWN_RESET,
+            durationSeconds = 0.0,
+            multiplier = 0.5
         )
     )
 
-    private val perkById = franchisePerks.associateBy { it.id }
+    private val supplementById = supplements.associateBy { it.id }
 
-    fun perkDef(id: String): PerkDef? = perkById[id]
+    fun supplementDef(id: String): SupplementDef? = supplementById[id]
 
-    fun perkCardCost(def: PerkDef, currentLevel: Int): Int =
-        def.baseCardCost + (currentLevel * def.costStep)
+    fun persistentCost(def: PersistentUpgradeDef, currentLevel: Int): Int =
+        def.baseStrengthCost + (currentLevel * def.costStep)
 
-    fun broStarCost(currentStars: Int): Int = 5 * (currentStars + 1)
+    fun broStarCost(currentStars: Int): Int = 3 * (currentStars + 1)
 
-    fun roomLevelCost(def: RoomDef, currentLevel: Int): BigNum {
-        return def.baseLevelCost * def.levelCostGrowth.pow((currentLevel - 1).coerceAtLeast(0))
-    }
+    fun floorLevelCost(def: FloorDef, currentLevel: Int): BigNum =
+        def.baseLevelCost * def.levelCostGrowth.pow((currentLevel - 1).coerceAtLeast(0))
 
-    fun upgradeCost(def: UpgradeDef, currentLevel: Int): BigNum {
-        return def.baseCost * def.costGrowth.pow(currentLevel.coerceAtLeast(0))
-    }
+    fun runUpgradeCost(def: RunUpgradeDef, currentLevel: Int): Double =
+        (def.baseCost * def.costGrowth.pow(currentLevel.coerceAtLeast(0)))
 }

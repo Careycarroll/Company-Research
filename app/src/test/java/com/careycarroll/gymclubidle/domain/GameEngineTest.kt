@@ -8,156 +8,173 @@ import org.junit.Test
 class GameEngineTest {
 
     @Test
-    fun `tick advances cycle and awards cash on completion`() {
-        val initial = GameState.initial(nowMs = 1_000L)
-        val lockerDef = GameConfig.roomDef(RoomId.LOCKER)
+    fun `config defines 12 zones and 36 floors with weighted drops`() {
+        assertEquals(12, ZoneId.entries.size)
+        assertEquals(36, GameConfig.floors.size)
 
-        val result = GameEngine.tick(initial, dtSeconds = lockerDef.baseCycleSeconds, nowMs = 3_000L)
-        assertEquals(lockerDef.baseCashPerCycle.toDouble(), result.state.cash.toDouble(), 1e-6)
-        assertEquals(1L, result.state.totalReps)
-        assertTrue(result.events.any { it is GameEvent.RoomCompleted && it.roomId == RoomId.LOCKER })
+        val f0 = GameConfig.floorDef(0)
+        assertEquals(1.0, f0.primaryWeight, 1e-6)
+
+        val f3 = GameConfig.floorDef(3)
+        assertEquals(0.80, f3.primaryWeight, 1e-6)
+        assertEquals(0.20, f3.secondaryWeight, 1e-6)
+
+        val f4 = GameConfig.floorDef(4)
+        assertEquals(0.50, f4.primaryWeight, 1e-6)
+        assertEquals(0.50, f4.secondaryWeight, 1e-6)
+
+        val f5 = GameConfig.floorDef(5)
+        assertEquals(0.20, f5.primaryWeight, 1e-6)
+        assertEquals(0.80, f5.secondaryWeight, 1e-6)
+    }
+
+    @Test
+    fun `tick advances cycle and awards weighted zone currencies`() {
+        val initial = GameState.initial(nowMs = 1_000L)
+            .copy(floors = GameState.defaultFloors().toMutableMap().apply {
+                put(4, FloorState(unlocked = true, level = 1))
+            })
+        val f4 = GameConfig.floorDef(4)
+
+        val result = GameEngine.tick(initial, dtSeconds = f4.baseCycleSeconds, nowMs = 3_000L)
+        assertTrue(result.state.cash > BigNum.ZERO)
+        assertEquals(0.50, result.state.zoneCurrencies[f4.primaryZone] ?: 0.0, 1e-6)
+        assertEquals(0.50, result.state.zoneCurrencies[f4.secondaryZone] ?: 0.0, 1e-6)
     }
 
     @Test
     fun `tap awards cash and advances cycle`() {
         val initial = GameState.initial()
-        val result = GameEngine.tapActiveRoom(initial)
+        val result = GameEngine.tapActiveFloor(initial)
         assertTrue(result.state.cash > BigNum.ZERO)
         assertEquals(1L, result.state.totalReps)
-        assertEquals(0.25, result.state.rooms[RoomId.LOCKER]?.cycleProgress ?: 0.0, 1e-6)
+        assertEquals(0.25, result.state.floors[0]?.cycleProgress ?: 0.0, 1e-6)
     }
 
     @Test
-    fun `unlock room deducts cost and switches active room`() {
-        val cardioCost = GameConfig.roomDef(RoomId.CARDIO).unlockCost
-        val funded = GameState.initial().copy(cash = cardioCost + BigNum.of(10.0))
+    fun `unlock floor deducts cost and switches active floor`() {
+        val f1Cost = GameConfig.floorDef(1).unlockCost
+        val funded = GameState.initial().copy(cash = f1Cost + BigNum.of(10.0))
 
-        val next = GameEngine.unlockRoom(funded, RoomId.CARDIO)
-        assertTrue(next.rooms[RoomId.CARDIO]?.unlocked == true)
-        assertEquals(RoomId.CARDIO, next.activeRoom)
+        val next = GameEngine.unlockFloor(funded, 1)
+        assertTrue(next.floors[1]?.unlocked == true)
+        assertEquals(1, next.activeFloorId)
         assertEquals(10.0, next.cash.toDouble(), 1e-6)
     }
 
     @Test
-    fun `recruiting and starring up gym bro boosts room rate`() {
-        val base = GameState.initial()
-        val baseRate = GameEngine.roomRatePerSec(base, RoomId.LOCKER)
-        val bro = GameConfig.gymBros.first { it.roomId == RoomId.LOCKER }
+    fun `run universal upgrade spends zone currency and boosts club cash`() {
+        val base = GameState.initial().copy(zoneCurrencies = mapOf(ZoneId.LOCKER to 10.0))
+        val baseRate = GameEngine.totalRatePerSec(base)
 
-        val funded = base.copy(
-            cash = bro.recruitCost,
-            resources = mapOf(bro.starResource to 10)
-        )
+        val upgraded = GameEngine.buyRunUpgrade(base, "run_cash_tow")
+        assertEquals(1, upgraded.runUpgrades["run_cash_tow"])
+        assertEquals(5.0, upgraded.zoneCurrencies[ZoneId.LOCKER] ?: 0.0, 1e-6)
+        assertTrue(GameEngine.totalRatePerSec(upgraded) > baseRate)
+    }
+
+    @Test
+    fun `recruiting and starring up gym bro boosts zone floor rate`() {
+        val base = GameState.initial()
+        val baseRate = GameEngine.floorRatePerSec(base, 0)
+        val bro = GameConfig.gymBros.first { it.zoneId == ZoneId.LOCKER }
+
+        val funded = base.copy(cash = bro.recruitCost, strength = 5)
         val recruited = GameEngine.recruitGymBro(funded, bro.id)
-        val boostedRate = GameEngine.roomRatePerSec(recruited, RoomId.LOCKER)
-        assertTrue(recruited.rooms[RoomId.LOCKER]?.broRecruited == true)
+        val boostedRate = GameEngine.floorRatePerSec(recruited, 0)
+        assertTrue(bro.id in recruited.recruitedBros)
         assertTrue(boostedRate > baseRate)
 
         val starred = GameEngine.starUpGymBro(recruited, bro.id)
         assertEquals(1, starred.broStars[bro.id])
-        assertEquals(5, starred.resources[bro.starResource])
-        assertTrue(GameEngine.roomRatePerSec(starred, RoomId.LOCKER) > boostedRate)
+        assertEquals(2, starred.strength)
+        assertTrue(GameEngine.floorRatePerSec(starred, 0) > boostedRate)
     }
 
     @Test
-    fun `active skill multiplies revenue and drop set bursts cycles`() {
-        val state = GameState.initial()
-        val baseRate = GameEngine.totalRatePerSec(state)
-        val skilled = GameEngine.triggerSkill(state, "pre_workout")
-        val boostedRate = GameEngine.totalRatePerSec(skilled)
+    fun `supplements boost speed and cash temporarily and decay over time`() {
+        val base = GameState.initial()
+        val baseRate = GameEngine.totalRatePerSec(base)
 
-        assertEquals(baseRate.toDouble() * 2.0, boostedRate.toDouble(), 1e-6)
+        val boosted = GameEngine.useSupplement(base, "supp_creatine")
+        assertEquals(baseRate.toDouble() * 2.0, GameEngine.totalRatePerSec(boosted).toDouble(), 1e-6)
+        assertEquals(0, boosted.supplements["supp_creatine"])
 
-        val afterExpiry = GameEngine.tick(skilled, dtSeconds = 20.0).state
-        assertEquals(0.0, afterExpiry.skills["pre_workout"]?.activeRemainingSec ?: -1.0, 1e-6)
-        assertFalse((afterExpiry.skills["pre_workout"]?.cooldownRemainingSec ?: 0.0) <= 0.0)
-
-        val bursted = GameEngine.triggerSkill(state, "drop_set")
-        assertEquals(3L, bursted.totalReps)
-        assertTrue(bursted.cash > BigNum.ZERO)
+        val expired = GameEngine.tick(boosted, dtSeconds = 65.0).state
+        assertFalse("supp_creatine" in expired.activeSupplements)
     }
 
     @Test
-    fun `bulk buy 10x and max purchase multiple room levels`() {
+    fun `bulk buy 10x and max purchase multiple floor levels`() {
         val funded = GameState.initial().copy(cash = BigNum.of(500.0))
-        val preview10 = GameEngine.previewRoomUpgrade(funded, RoomId.LOCKER, BuyAmount.X10)
+        val preview10 = GameEngine.previewFloorUpgrade(funded, 0, BuyAmount.X10)
         assertEquals(10, preview10.levelsBought)
 
-        val previewMax = GameEngine.previewRoomUpgrade(funded, RoomId.LOCKER, BuyAmount.MAX)
+        val previewMax = GameEngine.previewFloorUpgrade(funded, 0, BuyAmount.MAX)
         assertTrue(previewMax.levelsBought > preview10.levelsBought)
 
-        val upgraded = GameEngine.upgradeRoom(funded, RoomId.LOCKER, BuyAmount.MAX)
-        assertEquals(1 + previewMax.levelsBought, upgraded.rooms[RoomId.LOCKER]?.level)
+        val upgraded = GameEngine.upgradeFloor(funded, 0, BuyAmount.MAX)
+        assertEquals(1 + previewMax.levelsBought, upgraded.floors[0]?.level)
     }
 
     @Test
-    fun `tier 1 prestige awards pr cards and applies seed cash perk`() {
+    fun `tier 1 prestige awards strength and applies seed cash perk`() {
         val ready = GameState.initial().copy(
             cash = BigNum.of(10_000.0),
             runCashEarned = BigNum.of(10_000.0),
             worldCashEarned = BigNum.of(10_000.0),
-            franchisePerks = mapOf("perk_seed_cash" to 2)
+            persistentUpgrades = mapOf("str_seed_cash" to 2),
+            supplements = mapOf("supp_preworkout" to 3)
         )
-        val preview = GameEngine.prestigePreviewCards(ready)
+        val preview = GameEngine.prestigePreviewStrength(ready)
         assertTrue(preview >= 1)
 
         val prestiged = GameEngine.prestige(ready)
         assertEquals(1, prestiged.prestigeCount)
-        assertEquals(preview, prestiged.prCards)
+        assertEquals(preview, prestiged.strength)
         assertEquals(BigNum.ZERO, prestiged.runCashEarned)
-        assertEquals(300.0, prestiged.cash.toDouble(), 1e-6)
-        assertEquals(RoomId.LOCKER, prestiged.activeRoom)
+        assertEquals(400.0, prestiged.cash.toDouble(), 1e-6)
+        assertEquals(3, prestiged.supplements["supp_preworkout"])
     }
 
     @Test
-    fun `tier 2 world promotion advances club tier and preserves shards and bro stars`() {
+    fun `tier 2 world promotion advances club tier and preserves shards, stars, and supplements`() {
         val gate = ClubTier.COLLEGE_REC.promotionGateCash
         val ready = GameState.initial().copy(
             worldCashEarned = gate,
-            prCards = 12,
-            broStars = mapOf("bro_joe" to 2)
+            strength = 12,
+            broStars = mapOf("bro_joe" to 2),
+            supplements = mapOf("supp_creatine" to 4)
         )
         assertTrue(GameEngine.canPromoteWorld(ready))
 
         val promoted = GameEngine.promoteWorld(ready)
         assertEquals(ClubTier.PRO_FACILITY, promoted.clubTier)
-        assertEquals(0, promoted.prCards)
-        assertEquals(ClubTier.COLLEGE_REC.trophyShardReward, promoted.resources[ResourceType.TROPHY_SHARDS])
+        assertEquals(0, promoted.strength)
+        assertEquals(ClubTier.COLLEGE_REC.trophyShardReward, promoted.trophyShards)
         assertEquals(2, promoted.broStars["bro_joe"])
-    }
-
-    @Test
-    fun `offline progress caps at maxOfflineSeconds`() {
-        val state = GameState.initial(nowMs = 1_000L)
-        val summary = GameEngine.offlineProgress(
-            state = state,
-            nowMs = 1_000L + 24 * 3600 * 1000L,
-            maxOfflineSeconds = 3600.0
-        )
-        assertEquals(3600.0, summary.elapsedSeconds, 1e-6)
-        assertTrue(summary.cashEarned > BigNum.ZERO)
+        assertEquals(4, promoted.supplements["supp_creatine"])
     }
 
     @Test
     fun `economy simulation reaches prestige within 15 simulated minutes`() {
         var state = GameState.initial()
-        // Simulate 900 seconds in 1s ticks with greedy room/upgrade purchasing
         for (sec in 1..900) {
             state = GameEngine.tick(state, 1.0, sec * 1000L).state
-            for (room in GameConfig.rooms) {
-                if (state.rooms[room.id]?.unlocked == false && state.cash >= room.unlockCost) {
-                    state = GameEngine.unlockRoom(state, room.id)
+            for (floor in GameConfig.floors) {
+                if (state.floors[floor.id]?.unlocked == false && state.cash >= floor.unlockCost) {
+                    state = GameEngine.unlockFloor(state, floor.id)
                 }
             }
-            state = GameEngine.upgradeRoom(state, state.activeRoom, BuyAmount.X1)
-            for (upg in GameConfig.upgrades) {
-                state = GameEngine.buyUpgrade(state, upg.id, BuyAmount.X1)
+            state = GameEngine.upgradeFloor(state, state.activeFloorId, BuyAmount.X1)
+            for (upg in GameConfig.runUpgrades) {
+                state = GameEngine.buyRunUpgrade(state, upg.id)
             }
         }
         assertTrue(
-            "Expected runCashEarned >= 2500 after 15 min, was ${state.runCashEarned.format()}",
-            GameEngine.prestigePreviewCards(state) >= 1
+            "Expected prestige strength >= 1 after 15 min, runCash=${state.runCashEarned.format()}",
+            GameEngine.prestigePreviewStrength(state) >= 1
         )
-        assertTrue((state.resources[ResourceType.CHALK] ?: 0) > 0)
+        assertTrue((state.zoneCurrencies[ZoneId.LOCKER] ?: 0.0) > 0.0)
     }
 }

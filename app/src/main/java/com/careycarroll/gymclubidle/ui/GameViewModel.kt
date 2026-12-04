@@ -10,7 +10,6 @@ import com.careycarroll.gymclubidle.domain.GameEngine
 import com.careycarroll.gymclubidle.domain.GameEvent
 import com.careycarroll.gymclubidle.domain.GameState
 import com.careycarroll.gymclubidle.domain.OfflineSummary
-import com.careycarroll.gymclubidle.domain.RoomId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,42 +74,47 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun tapActiveRoom(xFraction: Float = 0.5f, yFraction: Float = 0.45f) {
+    fun tapActiveFloor(xFraction: Float = 0.5f, yFraction: Float = 0.45f) {
         val now = System.currentTimeMillis()
-        val result = GameEngine.tapActiveRoom(_state.value)
+        val result = GameEngine.tapActiveFloor(_state.value)
         _state.value = result.state
         for (event in result.events) {
             when (event) {
                 is GameEvent.Tapped -> {
                     addPopup("+$${event.cashEarned.format()}", xFraction, yFraction, now, isTap = true)
                 }
-                is GameEvent.RoomCompleted -> {
-                    if (event.roomId == result.state.activeRoom) {
+                is GameEvent.FloorCompleted -> {
+                    if (event.floorId == result.state.activeFloorId) {
                         addPopup("+$${event.cashEarned.format()} • +${event.reps} Rep", 0.5f, 0.35f, now, isTap = false)
                     }
                 }
-                is GameEvent.ResourceDropped -> {
-                    addPopup("+${event.amount} ${event.resource.label}", 0.55f, 0.25f, now, isTap = false)
+                is GameEvent.SupplementDropped -> {
+                    addPopup("+1 ${event.name}!", 0.52f, 0.25f, now, isTap = false)
                 }
             }
         }
     }
 
-    fun selectRoom(roomId: RoomId) {
-        _state.update { GameEngine.selectRoom(it, roomId) }
+    fun selectFloor(floorId: Int) {
+        _state.update { GameEngine.selectFloor(it, floorId) }
     }
 
-    fun unlockRoom(roomId: RoomId) {
-        _state.update { GameEngine.unlockRoom(it, roomId) }
+    fun unlockFloor(floorId: Int) {
+        _state.update { GameEngine.unlockFloor(it, floorId) }
         saveNow()
     }
 
-    fun upgradeRoom(roomId: RoomId) {
-        _state.update { GameEngine.upgradeRoom(it, roomId) }
+    fun upgradeFloor(floorId: Int) {
+        _state.update { GameEngine.upgradeFloor(it, floorId) }
     }
 
-    fun buyUpgrade(upgradeId: String) {
-        _state.update { GameEngine.buyUpgrade(it, upgradeId) }
+    fun buyRunUpgrade(upgradeId: String) {
+        _state.update { GameEngine.buyRunUpgrade(it, upgradeId) }
+    }
+
+    fun buyPersistentUpgrade(perkId: String) {
+        _state.update { GameEngine.buyPersistentUpgrade(it, perkId) }
+        saveNow()
     }
 
     fun setBuyAmount(buyAmount: BuyAmount) {
@@ -131,13 +135,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { GameEngine.triggerSkill(it, skillId) }
     }
 
-    fun prestige() {
-        _state.update { GameEngine.prestige(it) }
-        saveNow()
+    fun useSupplement(supplementId: String) {
+        _state.update { GameEngine.useSupplement(it, supplementId) }
     }
 
-    fun buyFranchisePerk(perkId: String) {
-        _state.update { GameEngine.buyFranchisePerk(it, perkId) }
+    fun prestige() {
+        _state.update { GameEngine.prestige(it) }
         saveNow()
     }
 
@@ -158,10 +161,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun emitEvents(events: List<GameEvent>, now: Long) {
-        val active = _state.value.activeRoom
+        val active = _state.value.activeFloorId
         for (event in events) {
-            if (event is GameEvent.RoomCompleted && event.roomId == active) {
-                addPopup("+$${event.cashEarned.format()}", 0.52f, 0.32f, now, isTap = false)
+            when (event) {
+                is GameEvent.FloorCompleted -> {
+                    if (event.floorId == active) {
+                        addPopup("+$${event.cashEarned.format()}", 0.52f, 0.32f, now, isTap = false)
+                    }
+                }
+                is GameEvent.SupplementDropped -> {
+                    addPopup("+1 ${event.name}!", 0.50f, 0.24f, now, isTap = false)
+                }
+                is GameEvent.Tapped -> Unit
             }
         }
     }

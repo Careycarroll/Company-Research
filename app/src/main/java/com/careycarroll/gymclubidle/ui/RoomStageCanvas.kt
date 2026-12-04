@@ -16,9 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.careycarroll.gymclubidle.domain.GameConfig
 import com.careycarroll.gymclubidle.domain.GameEngine
 import com.careycarroll.gymclubidle.domain.GameState
-import com.careycarroll.gymclubidle.domain.RoomId
+import com.careycarroll.gymclubidle.domain.ZoneId
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
@@ -47,13 +47,13 @@ fun RoomStageCanvas(
     onTapStage: (Float, Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val activeId = state.activeRoom
-    val roomDef = GameConfig.roomDef(activeId)
-    val roomState = state.rooms[activeId]
-    val bro = GameConfig.gymBros.firstOrNull { it.roomId == activeId }
-    val hasBro = bro != null && roomState?.broRecruited == true
-    val ratePerSec = GameEngine.roomRatePerSec(state, activeId)
-    val cycleProgress = (roomState?.cycleProgress ?: 0.0).toFloat().coerceIn(0f, 1f)
+    val activeId = state.activeFloorId
+    val floorDef = GameConfig.floorDef(activeId)
+    val floorState = state.floors[activeId]
+    val bro = GameConfig.gymBros.firstOrNull { it.zoneId == floorDef.zoneId }
+    val hasBro = bro != null && bro.id in state.recruitedBros
+    val ratePerSec = GameEngine.floorRatePerSec(state, activeId)
+    val cycleProgress = (floorState?.cycleProgress ?: 0.0).toFloat().coerceIn(0f, 1f)
 
     var frameNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(popups.isNotEmpty()) {
@@ -63,7 +63,7 @@ fun RoomStageCanvas(
         }
     }
 
-    val palette = roomPalette(activeId)
+    val palette = zonePalette(floorDef.zoneId)
 
     Surface(
         modifier = modifier,
@@ -87,7 +87,6 @@ fun RoomStageCanvas(
                 val h = size.height
                 val floorY = h * 0.76f
 
-                // Floor
                 drawRect(
                     color = palette.floor,
                     topLeft = Offset(0f, floorY),
@@ -100,20 +99,22 @@ fun RoomStageCanvas(
                     strokeWidth = 3f
                 )
 
-                // Room-specific equipment backdrop
-                drawRoomEquipment(activeId, palette.accent, w, floorY)
+                drawZoneEquipment(floorDef.zoneId, palette.accent, w, floorY)
 
-                // Animated lifter / member
                 val phase = sin(cycleProgress * 2f * PI.toFloat())
                 drawLifter(
                     centerX = w * 0.50f,
                     floorY = floorY,
                     liftPhase = phase,
                     accent = palette.accent,
-                    hasBarbell = activeId == RoomId.HEAVY_LIFT || activeId == RoomId.DUMBBELL
+                    hasBarbell = floorDef.zoneId in setOf(
+                        ZoneId.POWER_RACK,
+                        ZoneId.BENCH,
+                        ZoneId.DUMBBELL,
+                        ZoneId.CROSSFIT
+                    )
                 )
 
-                // Optional Gym Bro slot on the right
                 if (hasBro) {
                     drawGymBro(
                         centerX = w * 0.80f,
@@ -124,7 +125,6 @@ fun RoomStageCanvas(
                 }
             }
 
-            // Room header overlay
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -133,15 +133,20 @@ fun RoomStageCanvas(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${roomDef.name} • Lv.${roomState?.level ?: 1}",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "${floorDef.zoneId.displayName} • ${floorDef.name} (Lv.${floorState?.level ?: 1})",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
+                    val dropMix = if (floorDef.secondaryZone != null) {
+                        "${(floorDef.primaryWeight * 100).toInt()}% ${floorDef.primaryZone.currencyName} / ${(floorDef.secondaryWeight * 100).toInt()}% ${floorDef.secondaryZone.currencyName}"
+                    } else {
+                        "100% ${floorDef.primaryZone.currencyName}"
+                    }
                     Text(
-                        text = "${roomDef.subtitle} • $${ratePerSec.format()}/s",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.8f)
+                        text = "$${ratePerSec.format()}/s • Drops: $dropMix",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.82f)
                     )
                 }
                 if (hasBro) {
@@ -159,7 +164,6 @@ fun RoomStageCanvas(
                 }
             }
 
-            // Floating tap / cycle popups
             Box(modifier = Modifier.fillMaxSize()) {
                 for (popup in popups) {
                     val age = ((frameNowMs - popup.createdAtMs) / 900f).coerceIn(0f, 1f)
@@ -187,7 +191,6 @@ fun RoomStageCanvas(
                 }
             }
 
-            // Bottom cycle progress + tap hint
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -196,7 +199,7 @@ fun RoomStageCanvas(
             ) {
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Tap stage to rep faster",
+                        text = "Floor ${activeId + 1}/36 • Tap stage to rep faster",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.7f)
                     )
@@ -222,32 +225,35 @@ fun RoomStageCanvas(
     }
 }
 
-private data class RoomPalette(
+private data class ZonePalette(
     val wall: Color,
     val floor: Color,
     val accent: Color
 )
 
-private fun roomPalette(roomId: RoomId): RoomPalette = when (roomId) {
-    RoomId.LOCKER -> RoomPalette(Color(0xFF1F2A36), Color(0xFF2B3A4A), Color(0xFF4FC3F7))
-    RoomId.CARDIO -> RoomPalette(Color(0xFF232533), Color(0xFF323548), Color(0xFF81C784))
-    RoomId.CYCLE -> RoomPalette(Color(0xFF281D38), Color(0xFF39294F), Color(0xFFCE93D8))
-    RoomId.DUMBBELL -> RoomPalette(Color(0xFF2B2320), Color(0xFF3E312C), Color(0xFFFFB74D))
-    RoomId.HEAVY_LIFT -> RoomPalette(Color(0xFF2B1C1E), Color(0xFF3D272A), Color(0xFFE57373))
-    RoomId.YOGA -> RoomPalette(Color(0xFF1B2E2B), Color(0xFF26403C), Color(0xFF80CBC4))
-    RoomId.POOL -> RoomPalette(Color(0xFF132D3E), Color(0xFF1B455F), Color(0xFF4DD0E1))
-    RoomId.SAUNA -> RoomPalette(Color(0xFF362216), Color(0xFF4D3120), Color(0xFFFFCC80))
-    RoomId.POSING -> RoomPalette(Color(0xFF241D2E), Color(0xFF352A44), Color(0xFFFFD54F))
+private fun zonePalette(zoneId: ZoneId): ZonePalette = when (zoneId) {
+    ZoneId.LOCKER -> ZonePalette(Color(0xFF1F2A36), Color(0xFF2B3A4A), Color(0xFF4FC3F7))
+    ZoneId.BODYWEIGHT -> ZonePalette(Color(0xFF1D2C2B), Color(0xFF293E3C), Color(0xFF4DB6AC))
+    ZoneId.CARDIO -> ZonePalette(Color(0xFF232533), Color(0xFF323548), Color(0xFF81C784))
+    ZoneId.CYCLE -> ZonePalette(Color(0xFF281D38), Color(0xFF39294F), Color(0xFFCE93D8))
+    ZoneId.DUMBBELL -> ZonePalette(Color(0xFF2B2320), Color(0xFF3E312C), Color(0xFFFFB74D))
+    ZoneId.BENCH -> ZonePalette(Color(0xFF2B2026), Color(0xFF3D2C35), Color(0xFFF06292))
+    ZoneId.POWER_RACK -> ZonePalette(Color(0xFF2B1C1E), Color(0xFF3D272A), Color(0xFFE57373))
+    ZoneId.CROSSFIT -> ZonePalette(Color(0xFF26231B), Color(0xFF383327), Color(0xFFFFCA28))
+    ZoneId.YOGA -> ZonePalette(Color(0xFF1B2E2B), Color(0xFF26403C), Color(0xFF80CBC4))
+    ZoneId.POOL -> ZonePalette(Color(0xFF132D3E), Color(0xFF1B455F), Color(0xFF4DD0E1))
+    ZoneId.SAUNA -> ZonePalette(Color(0xFF362216), Color(0xFF4D3120), Color(0xFFFFCC80))
+    ZoneId.POSING -> ZonePalette(Color(0xFF241D2E), Color(0xFF352A44), Color(0xFFFFD54F))
 }
 
-private fun DrawScope.drawRoomEquipment(
-    roomId: RoomId,
+private fun DrawScope.drawZoneEquipment(
+    zoneId: ZoneId,
     accent: Color,
     w: Float,
     floorY: Float
 ) {
-    when (roomId) {
-        RoomId.LOCKER -> {
+    when (zoneId) {
+        ZoneId.LOCKER -> {
             for (i in 0..3) {
                 val x = w * (0.10f + i * 0.08f)
                 drawRoundRect(
@@ -258,8 +264,7 @@ private fun DrawScope.drawRoomEquipment(
                 )
             }
         }
-        RoomId.HEAVY_LIFT, RoomId.DUMBBELL -> {
-            // Power rack uprights
+        ZoneId.POWER_RACK, ZoneId.BENCH, ZoneId.DUMBBELL, ZoneId.CROSSFIT -> {
             drawRect(
                 color = accent.copy(alpha = 0.45f),
                 topLeft = Offset(w * 0.36f, floorY - 135f),
@@ -276,7 +281,7 @@ private fun DrawScope.drawRoomEquipment(
                 size = Size(w * 0.26f + 10f, 8f)
             )
         }
-        RoomId.POOL -> {
+        ZoneId.POOL -> {
             drawRect(
                 color = Color(0xFF29B6F6).copy(alpha = 0.35f),
                 topLeft = Offset(w * 0.08f, floorY - 22f),
@@ -306,19 +311,13 @@ private fun DrawScope.drawLifter(
     val shoulderY = floorY - 76f + squatDrop
     val hipY = floorY - 40f + squatDrop * 0.6f
 
-    // Legs
     drawLine(Color.White, Offset(centerX - 12f, floorY), Offset(centerX - 6f, hipY), strokeWidth = 7f, cap = StrokeCap.Round)
     drawLine(Color.White, Offset(centerX + 12f, floorY), Offset(centerX + 6f, hipY), strokeWidth = 7f, cap = StrokeCap.Round)
-
-    // Torso
     drawLine(accent, Offset(centerX, hipY), Offset(centerX, shoulderY), strokeWidth = 10f, cap = StrokeCap.Round)
 
-    // Arms
     val handY = shoulderY - 18f + liftPhase * 12f
     drawLine(Color.White, Offset(centerX - 6f, shoulderY), Offset(centerX - 24f, handY), strokeWidth = 6f, cap = StrokeCap.Round)
     drawLine(Color.White, Offset(centerX + 6f, shoulderY), Offset(centerX + 24f, handY), strokeWidth = 6f, cap = StrokeCap.Round)
-
-    // Head
     drawCircle(color = Color(0xFFFFCCBC), radius = 12f, center = Offset(centerX, headY))
 
     if (hasBarbell) {
