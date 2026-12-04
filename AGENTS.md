@@ -51,3 +51,12 @@ Never claim tests or builds pass unless you ran this command after your final ed
 - **Commit messages**: Use conventional commits (`feat(domain): ...`, `fix(ui): ...`, `docs: ...`) and explain *why* when non-obvious.
 - **Milestones & Issues**: Track non-trivial features via GitHub milestones and issues (`gh` CLI, idempotent creation, reference `Closes #N` in commit messages when applicable).
 - **Keep `main` clean and green**: Never commit failing builds or leave unverified changes.
+
+---
+
+## 5. Command & Token Efficiency
+
+- **Chain commands with `&&`**: Combine related shell, `git`, and `gh` operations into a single `&&`-chained command so failures stop the chain and you don't waste turns waiting on individual commands.
+- **Batch `gh` operations**: Never run and read `gh` commands one by one across multiple turns. When creating/updating milestones, issues, or PRs, batch idempotent `gh` calls into one chained command (or give the user a single copy/pasteable block if manual sign-off is preferred).
+- **Filter noisy output**: Keep Gradle and git output concise (`./gradlew ... --console=plain` or `| tail -n 30`) so verbose logs don't bloat context.
+- **Run the verification gate once**: Finish all edits before running `./gradlew testDebugUnitTest assembleDebug` rather than re-running full builds after every intermediate file change.
