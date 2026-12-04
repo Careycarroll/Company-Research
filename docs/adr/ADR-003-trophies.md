@@ -24,5 +24,5 @@ In *Idle Obelisk Miner* (IOM), Cards are permanent collectibles tied to individu
 
 2. **Permanent Effects & Gilding:**
    - Trophies **never reset** across Tier 1 Prestiges or Tier 2 World Promotions.
-   - Each unlocked Trophy grants a permanent buff to its corresponding Zone or action (e.g., `+15%` Zone Cash / Currency Yield, `+20%` Tap Power, `+10%` `STR` Gain).
-   - **Trophy Shards** (earned from World Promotion) can gild unlocked Trophies to higher tiers (Bronze → Silver → Gold → Championship) to multiply their bonus.
+   - **Base Ownership:** Unlocking a Trophy grants a small baseline boost to its Zone earnings or corresponding action (e.g., `+10%` Zone Cash or `+10%` action yield).
+   - **Gilding (with Trophy Shards):** Gilding an unlocked Trophy grants an additional bonus—either upgrading the baseline multiplier (e.g., `2x` / `3x`) or adding a secondary perk (e.g., `+5%` Zone Currency Yield, `+5%` PR Rep Chance, or `+5%` Cooldown Speed).
