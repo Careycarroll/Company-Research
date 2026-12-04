@@ -38,8 +38,7 @@ An idle game needs a frequent reset loop that feels both **painful** (you lose y
    - **Keeps:** `STR`, Persistent Universal Upgrades, Hired Gym Bros + Stars, Supplements, Trophy Shards, and Club Tier.
    - **Scalable `STR` Formula:** Scales off **both** `runCashEarned` and **highest floor reached** (`1.12^highestFloor`), so pushing deeper floors before resetting yields significantly more `STR`.
 
-3. **Tier 2 Prestige — Club Tiers / Worlds (`Trophy Shards`):**
-   - Tiers: *College Rec Center (`1x`)* → *Pro Training Facility (`5x`)* → *Metro Athletic Club (`25x`)* → *Apex Mega-Club (`100x`)*.
-   - **Promotion Gate:** Requires reaching **Floor 40 (Championship Stage)** plus the Tier's **World Cash** gate *(future milestones may also gate on Machines completed or Bros recruited)*.
-   - **Resets:** Everything from Tier 1 **plus** `STR` and Persistent Universal Upgrades.
-   - **Keeps Forever:** `Trophy Shards`, Hired Gym Bros + Stars, and Supplements.
+3. **Tier 2 — Sequential World Unlocks (*Gym → Olympics → Galactic*):**
+   - Worlds unlock **sequentially** (World 1 → World 2 → World 3) by reaching the current World's final floor + World gate (cash/milestones), awarding **Trophy Shards**.
+   - **No Account Wipe on World Unlock:** Following IOM, unlocking a new World keeps earlier Worlds accessible so you can travel between unlocked Worlds anytime. **Tier 1 Prestige (`STR`)** remains the reset loop.
+   - **Keeps Forever:** `Trophy Shards`, **Trophies**, Hired Bros / Pets + Stars, and Supplements.
