@@ -196,4 +196,32 @@ class GameEngineTest {
         )
         assertTrue((state.zoneCurrencies[ZoneId.LOCKER] ?: 0.0) > 0.0)
     }
+
+    @Test
+    fun `attacking and clearing machine awards shards, permanent buff, and persists across prestige`() {
+        val m0 = GameConfig.machineDef(0)!!
+        val state = GameState.initial()
+        val baseClubMult = GameEngine.clubMultiplier(state)
+
+        val hit = GameEngine.attackMachine(state).state
+        assertTrue(hit.machineLoadRemaining < m0.maxLoad)
+
+        // Finish off Machine #1
+        var current = hit
+        var guard = 0
+        while (current.machineRank == 0 && guard < 100) {
+            current = GameEngine.attackMachine(current).state
+            guard++
+        }
+        assertEquals(1, current.machineRank)
+        assertEquals(m0.shardReward, current.trophyShards)
+        assertEquals(GameConfig.machineDef(1)!!.maxLoad, current.machineLoadRemaining)
+        assertTrue(GameEngine.clubMultiplier(current) > baseClubMult)
+
+        // Machine progress persists across Tier 1 Prestige
+        val readyToPrestige = current.copy(runCashEarned = BigNum.of(10_000.0))
+        val prestiged = GameEngine.prestige(readyToPrestige)
+        assertEquals(1, prestiged.machineRank)
+        assertEquals(GameConfig.machineDef(1)!!.maxLoad, prestiged.machineLoadRemaining)
+    }
 }

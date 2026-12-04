@@ -8,6 +8,7 @@ sealed interface GameEvent {
     data class FloorCompleted(val floorId: Int, val cashEarned: BigNum, val reps: Int) : GameEvent
     data class Tapped(val floorId: Int, val cashEarned: BigNum) : GameEvent
     data class SupplementDropped(val supplementId: String, val name: String) : GameEvent
+    data class MachineCleared(val rank: Int, val name: String, val shardsEarned: Int) : GameEvent
 }
 
 data class TickResult(
@@ -69,6 +70,17 @@ object GameEngine {
             }
         }
 
+        mult *= machineRewardMultiplier(state, MachineRewardKind.CLUB_CASH)
+        return mult
+    }
+
+    fun machineRewardMultiplier(state: GameState, kind: MachineRewardKind): Double {
+        var mult = 1.0
+        for (machine in GameConfig.machines) {
+            if (machine.rank < state.machineRank && machine.rewardKind == kind) {
+                mult *= (1.0 + machine.rewardBonus)
+            }
+        }
         return mult
     }
 
@@ -86,6 +98,7 @@ object GameEngine {
                 mult *= (1.0 + lvl * perk.effectPerLevel)
             }
         }
+        mult *= machineRewardMultiplier(state, MachineRewardKind.CURRENCY_YIELD)
         return mult
     }
 
@@ -103,6 +116,7 @@ object GameEngine {
                 mult += lvl * perk.effectPerLevel
             }
         }
+        mult *= machineRewardMultiplier(state, MachineRewardKind.COOLDOWN_SPEED)
         return mult
     }
 
@@ -131,6 +145,7 @@ object GameEngine {
             val stars = state.broStars[bro.id] ?: 0
             mult *= bro.speedMultiplier * (1.0 + stars * 0.15)
         }
+        mult *= machineRewardMultiplier(state, MachineRewardKind.CYCLE_SPEED)
         return mult
     }
 
@@ -242,7 +257,7 @@ object GameEngine {
             (rem - dtSeconds).coerceAtLeast(0.0)
         }.filterValues { it > 0.0 }
 
-        val nextState = state.copy(
+        var nextState = state.copy(
             cash = state.cash + earnedCash,
             runCashEarned = state.runCashEarned + earnedCash,
             worldCashEarned = state.worldCashEarned + earnedCash,
@@ -255,7 +270,75 @@ object GameEngine {
             skills = updatedSkills,
             lastTickMs = nowMs
         )
+        val dps = machineDps(nextState)
+        if (!dps.isZero) {
+            val (afterDmg, cleared) = applyMachineDamage(nextState, dps * dtSeconds)
+            nextState = afterDmg
+            if (cleared != null) events += cleared
+        }
         return TickResult(nextState, events)
+    }
+
+    fun tapPowerMultiplier(state: GameState): Double {
+        var mult = 1.0
+        for (upg in GameConfig.runUpgrades) {
+            if (upg.kind == RunUpgradeKind.TAP_POWER) {
+                val lvl = state.runUpgrades[upg.id] ?: 0
+                mult *= (1.0 + lvl * upg.effectPerLevel)
+            }
+        }
+        for (perk in GameConfig.persistentUpgrades) {
+            if (perk.kind == PersistentKind.TAP_POWER) {
+                val lvl = state.persistentUpgrades[perk.id] ?: 0
+                mult *= (1.0 + lvl * perk.effectPerLevel)
+            }
+        }
+        mult *= machineRewardMultiplier(state, MachineRewardKind.TAP_POWER)
+        return mult
+    }
+
+    fun machineRawTapDamage(state: GameState): BigNum {
+        val broMult = 1.0 + state.recruitedBros.size * 0.5
+        return BigNum.of(18.0) * tapPowerMultiplier(state) * clubMultiplier(state) * broMult
+    }
+
+    fun machineDps(state: GameState): BigNum {
+        if (state.recruitedBros.isEmpty()) return BigNum.ZERO
+        val totalStars = state.broStars.values.sum()
+        val base = state.recruitedBros.size * 12.0 + totalStars * 8.0
+        return BigNum.of(base) * clubMultiplier(state)
+    }
+
+    private fun applyMachineDamage(
+        state: GameState,
+        rawDamage: BigNum
+    ): Pair<GameState, GameEvent.MachineCleared?> {
+        val def = GameConfig.machineDef(state.machineRank) ?: return state to null
+        if (rawDamage.isZero) return state to null
+
+        val effective = BigNum.max(rawDamage - def.armor, rawDamage * 0.10)
+        val remaining = (state.machineLoadRemaining - effective).coerceAtLeastZero()
+        if (!remaining.isZero) {
+            return state.copy(machineLoadRemaining = remaining) to null
+        }
+
+        val nextRank = state.machineRank + 1
+        val nextDef = GameConfig.machineDef(nextRank)
+        val nextState = state.copy(
+            machineRank = nextRank,
+            machineLoadRemaining = nextDef?.maxLoad ?: BigNum.ZERO,
+            trophyShards = state.trophyShards + def.shardReward
+        )
+        return nextState to GameEvent.MachineCleared(def.rank, def.name, def.shardReward)
+    }
+
+    fun attackMachine(state: GameState): TickResult {
+        val def = GameConfig.machineDef(state.machineRank) ?: return TickResult(state)
+        val raw = machineRawTapDamage(state)
+        val (nextState, cleared) = applyMachineDamage(state, raw)
+        val events = mutableListOf<GameEvent>(GameEvent.Tapped(state.activeFloorId, BigNum.ZERO))
+        if (cleared != null) events += cleared
+        return TickResult(nextState.copy(totalReps = nextState.totalReps + 1L), events)
     }
 
     fun tapActiveFloor(state: GameState): TickResult {
@@ -264,19 +347,7 @@ object GameEngine {
         if (!floorState.unlocked) return TickResult(state)
 
         val def = GameConfig.floorDef(floorId)
-        var tapMult = floorState.level.toDouble() * clubMultiplier(state)
-        for (upg in GameConfig.runUpgrades) {
-            if (upg.kind == RunUpgradeKind.TAP_POWER) {
-                val lvl = state.runUpgrades[upg.id] ?: 0
-                tapMult *= (1.0 + lvl * upg.effectPerLevel)
-            }
-        }
-        for (perk in GameConfig.persistentUpgrades) {
-            if (perk.kind == PersistentKind.TAP_POWER) {
-                val lvl = state.persistentUpgrades[perk.id] ?: 0
-                tapMult *= (1.0 + lvl * perk.effectPerLevel)
-            }
-        }
+        val tapMult = floorState.level.toDouble() * clubMultiplier(state) * tapPowerMultiplier(state)
         val tapCash = def.baseTapCash * tapMult
 
         val boostedProgress = floorState.cycleProgress + 0.25
@@ -462,6 +533,7 @@ object GameEngine {
                 totalReps = nextState.totalReps + burstReps,
                 zoneCurrencies = updatedCurrencies
             )
+            nextState = applyMachineDamage(nextState, machineRawTapDamage(nextState) * 10.0).first
         }
 
         val updatedSkills = nextState.skills.toMutableMap()

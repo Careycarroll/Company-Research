@@ -35,6 +35,8 @@ data class GameState(
     val prestigeCount: Int = 0,
     val strength: Int = 0,
     val trophyShards: Int = 0,
+    val machineRank: Int = 0,
+    val machineLoadRemaining: BigNum = GameConfig.machines.first().maxLoad,
     val clubTier: ClubTier = ClubTier.COLLEGE_REC,
     val buyAmount: BuyAmount = BuyAmount.X1,
     val lastTickMs: Long = 0L

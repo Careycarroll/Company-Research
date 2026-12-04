@@ -23,9 +23,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +53,7 @@ fun GymClubScreen(viewModel: GameViewModel) {
     val offlineSummary by viewModel.offlineSummary.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Upgrades", "Bros", "Boosts", "Prestige", "Stats")
+    val tabs = listOf("Upgrades", "Bros", "Machines", "Boosts", "Prestige", "Stats")
 
     Scaffold { innerPadding ->
         Column(
@@ -85,7 +85,7 @@ fun GymClubScreen(viewModel: GameViewModel) {
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            TabRow(selectedTabIndex = selectedTab) {
+            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 4.dp) {
                 tabs.forEachIndexed { index, title ->
                     Tab(
                         selected = selectedTab == index,
@@ -113,12 +113,16 @@ fun GymClubScreen(viewModel: GameViewModel) {
                         onRecruit = viewModel::recruitGymBro,
                         onStarUp = viewModel::starUpGymBro
                     )
-                    2 -> BoostsTab(
+                    2 -> MachinesTab(
+                        state = state,
+                        onAttackMachine = viewModel::attackMachine
+                    )
+                    3 -> BoostsTab(
                         state = state,
                         onTriggerSkill = viewModel::triggerSkill,
                         onUseSupplement = viewModel::useSupplement
                     )
-                    3 -> PrestigeTab(
+                    4 -> PrestigeTab(
                         state = state,
                         onPrestige = viewModel::prestige,
                         onBuyPersistent = viewModel::buyPersistentUpgrade,
@@ -796,6 +800,110 @@ private fun StatsTab(state: GameState) {
                         if (amt > 0) {
                             Text("${zone.displayName} (${zone.currencyName}): $amt")
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MachinesTab(
+    state: GameState,
+    onAttackMachine: () -> Unit
+) {
+    val activeMachine = GameConfig.machineDef(state.machineRank)
+    val tapDamage = GameEngine.machineRawTapDamage(state)
+    val dps = GameEngine.machineDps(state)
+
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 16.dp)
+    ) {
+        item {
+            if (activeMachine != null) {
+                val progress = (state.machineLoadRemaining.toDouble() / activeMachine.maxLoad.toDouble())
+                    .toFloat().coerceIn(0f, 1f)
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Machine #${activeMachine.rank + 1}: ${activeMachine.name} (${activeMachine.subtitle})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Reward: ${activeMachine.rewardLabel} + ${activeMachine.shardReward} Shards",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Load: ${state.machineLoadRemaining.format()} / ${activeMachine.maxLoad.format()} • Armor: ${activeMachine.armor.format()}",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Text(
+                            text = "Tap Force: ${tapDamage.format()} • Bro DPS: ${dps.format()}/s",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = onAttackMachine,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Lift / Strike Machine!")
+                        }
+                    }
+                }
+            } else {
+                Card {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "All Machines Cleared!",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text("You conquered every machine in the club!")
+                    }
+                }
+            }
+        }
+
+        val cleared = GameConfig.machines.filter { it.rank < state.machineRank }
+        if (cleared.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Cleared Machines (Permanent Buffs)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            items(cleared, key = { it.rank }) { machine ->
+                Card {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "#${machine.rank + 1} ${machine.name}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = machine.rewardLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }

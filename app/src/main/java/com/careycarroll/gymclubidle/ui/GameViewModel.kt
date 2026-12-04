@@ -91,6 +91,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 is GameEvent.SupplementDropped -> {
                     addPopup("+1 ${event.name}!", 0.52f, 0.25f, now, isTap = false)
                 }
+                is GameEvent.MachineCleared -> {
+                    addPopup("${event.name} Cleared! +${event.shardsEarned} Shards", 0.50f, 0.20f, now, isTap = false)
+                }
+            }
+        }
+    }
+
+    fun attackMachine() {
+        val now = System.currentTimeMillis()
+        val result = GameEngine.attackMachine(_state.value)
+        _state.value = result.state
+        for (event in result.events) {
+            if (event is GameEvent.MachineCleared) {
+                addPopup("${event.name} Cleared! +${event.shardsEarned} Shards", 0.50f, 0.20f, now, isTap = false)
+                saveNow()
             }
         }
     }
@@ -171,6 +186,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 is GameEvent.SupplementDropped -> {
                     addPopup("+1 ${event.name}!", 0.50f, 0.24f, now, isTap = false)
+                }
+                is GameEvent.MachineCleared -> {
+                    addPopup("${event.name} Cleared! +${event.shardsEarned} Shards", 0.50f, 0.20f, now, isTap = false)
+                    saveNow()
                 }
                 is GameEvent.Tapped -> Unit
             }

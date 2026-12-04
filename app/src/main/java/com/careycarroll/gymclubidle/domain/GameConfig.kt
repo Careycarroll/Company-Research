@@ -159,6 +159,26 @@ data class SupplementDef(
     val multiplier: Double
 )
 
+enum class MachineRewardKind {
+    CLUB_CASH,
+    TAP_POWER,
+    CYCLE_SPEED,
+    CURRENCY_YIELD,
+    COOLDOWN_SPEED
+}
+
+data class MachineDef(
+    val rank: Int,
+    val name: String,
+    val subtitle: String,
+    val maxLoad: BigNum,
+    val armor: BigNum,
+    val rewardKind: MachineRewardKind,
+    val rewardBonus: Double,
+    val rewardLabel: String,
+    val shardReward: Int
+)
+
 object GameConfig {
 
     private val floorNamesByZone: Map<ZoneId, List<String>> = mapOf(
@@ -487,6 +507,19 @@ object GameConfig {
     private val supplementById = supplements.associateBy { it.id }
 
     fun supplementDef(id: String): SupplementDef? = supplementById[id]
+
+    val machines: List<MachineDef> = listOf(
+        MachineDef(0, "Leg Press", "45° Sled", BigNum.of(500.0), BigNum.of(10.0), MachineRewardKind.CLUB_CASH, 0.25, "+25% Club Cash", 2),
+        MachineDef(1, "Lat Pulldown", "Wide-Grip Stack", BigNum.of(6_000.0), BigNum.of(120.0), MachineRewardKind.TAP_POWER, 0.35, "+35% Tap Power", 3),
+        MachineDef(2, "Cable Crossover", "Dual Pulley Tower", BigNum.of(85_000.0), BigNum.of(1_500.0), MachineRewardKind.CURRENCY_YIELD, 0.25, "+25% Zone Drops", 4),
+        MachineDef(3, "Smith Machine", "Guided Barbell", BigNum.of(1_500_000.0), BigNum.of(22_000.0), MachineRewardKind.CYCLE_SPEED, 0.20, "+20% Floor Speed", 5),
+        MachineDef(4, "Pec Deck", "Butterfly Fly", BigNum.of(35_000_000.0), BigNum.of(400_000.0), MachineRewardKind.COOLDOWN_SPEED, 0.20, "+20% Cooldown Speed", 6),
+        MachineDef(5, "Hack Squat", "Linear Bearing", BigNum.of(900_000_000.0), BigNum.of(8_500_000.0), MachineRewardKind.CLUB_CASH, 0.50, "+50% Club Cash", 8),
+        MachineDef(6, "Seated Calf Raise", "Plate-Loaded", BigNum.of(25_000_000_000.0), BigNum.of(200_000_000.0), MachineRewardKind.TAP_POWER, 0.60, "+60% Tap Power", 10),
+        MachineDef(7, "Olympic Monolift", "Competition Rig", BigNum.of(800_000_000_000.0), BigNum.of(6_000_000_000.0), MachineRewardKind.CLUB_CASH, 1.00, "+100% Club Cash", 15)
+    )
+
+    fun machineDef(rank: Int): MachineDef? = machines.getOrNull(rank)
 
     fun persistentCost(def: PersistentUpgradeDef, currentLevel: Int): Int =
         def.baseStrengthCost + (currentLevel * def.costStep)
