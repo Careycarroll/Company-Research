@@ -682,9 +682,15 @@ private fun PrestigeTab(
                     if (nextTier != null) {
                         val gate = state.clubTier.promotionGateCash
                         val progress = (state.worldCashEarned.toDouble() / gate.toDouble()).toFloat().coerceIn(0f, 1f)
+                        val highest = GameEngine.highestFloorUnlocked(state) + 1
+                        val totalFloors = GameConfig.floors.size
                         Text(
                             text = "Next: ${nextTier.displayName} (${nextTier.baseMultiplier.toInt()}x) • +${state.clubTier.trophyShardReward} Shards",
                             style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            text = "Gate: Floor $highest/$totalFloors & $${state.worldCashEarned.format()} / $${gate.format()}",
+                            style = MaterialTheme.typography.labelSmall
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         LinearProgressIndicator(
@@ -696,7 +702,7 @@ private fun PrestigeTab(
                             onClick = onPromoteWorld,
                             enabled = canPromote
                         ) {
-                            Text("Promote ($${state.worldCashEarned.format()} / $${gate.format()})")
+                            Text("Promote to ${nextTier.displayName}")
                         }
                     } else {
                         Text("Max Club Tier Reached!", style = MaterialTheme.typography.bodySmall)

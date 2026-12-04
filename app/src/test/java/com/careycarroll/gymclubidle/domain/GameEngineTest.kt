@@ -8,8 +8,9 @@ import org.junit.Test
 class GameEngineTest {
 
     @Test
-    fun `config defines 13 zones and 40 floors with weighted drops`() {
+    fun `config defines 13 zones, 13 bros, and 40 floors with weighted drops`() {
         assertEquals(13, ZoneId.entries.size)
+        assertEquals(13, GameConfig.gymBros.size)
         assertEquals(40, GameConfig.floors.size)
 
         val f0 = GameConfig.floorDef(0)
@@ -118,33 +119,50 @@ class GameEngineTest {
     }
 
     @Test
-    fun `tier 1 prestige awards strength and applies seed cash perk`() {
-        val ready = GameState.initial().copy(
+    fun `tier 1 prestige awards strength, scales with floor depth, and keeps recruited bros`() {
+        val baseReady = GameState.initial().copy(
             cash = BigNum.of(10_000.0),
             runCashEarned = BigNum.of(10_000.0),
             worldCashEarned = BigNum.of(10_000.0),
+            recruitedBros = setOf("bro_joe"),
             persistentUpgrades = mapOf("str_seed_cash" to 2),
             supplements = mapOf("supp_preworkout" to 3)
         )
-        val preview = GameEngine.prestigePreviewStrength(ready)
-        assertTrue(preview >= 1)
+        val shallowPreview = GameEngine.prestigePreviewStrength(baseReady)
 
-        val prestiged = GameEngine.prestige(ready)
+        val deepReady = baseReady.copy(
+            floors = baseReady.floors.toMutableMap().apply {
+                put(10, FloorState(unlocked = true, level = 1))
+            }
+        )
+        val deepPreview = GameEngine.prestigePreviewStrength(deepReady)
+        assertTrue(deepPreview > shallowPreview)
+
+        val prestiged = GameEngine.prestige(deepReady)
         assertEquals(1, prestiged.prestigeCount)
-        assertEquals(preview, prestiged.strength)
+        assertEquals(deepPreview, prestiged.strength)
         assertEquals(BigNum.ZERO, prestiged.runCashEarned)
         assertEquals(400.0, prestiged.cash.toDouble(), 1e-6)
+        assertTrue("bro_joe" in prestiged.recruitedBros)
         assertEquals(3, prestiged.supplements["supp_preworkout"])
     }
 
     @Test
-    fun `tier 2 world promotion advances club tier and preserves shards, stars, and supplements`() {
+    fun `tier 2 world promotion requires floor 40 and cash gate and preserves bros, shards, stars, and supplements`() {
         val gate = ClubTier.COLLEGE_REC.promotionGateCash
-        val ready = GameState.initial().copy(
+        val notAtTopFloor = GameState.initial().copy(
             worldCashEarned = gate,
             strength = 12,
+            recruitedBros = setOf("bro_joe"),
             broStars = mapOf("bro_joe" to 2),
             supplements = mapOf("supp_creatine" to 4)
+        )
+        assertFalse(GameEngine.canPromoteWorld(notAtTopFloor))
+
+        val ready = notAtTopFloor.copy(
+            floors = notAtTopFloor.floors.toMutableMap().apply {
+                put(GameConfig.floors.lastIndex, FloorState(unlocked = true, level = 1))
+            }
         )
         assertTrue(GameEngine.canPromoteWorld(ready))
 
@@ -152,6 +170,7 @@ class GameEngineTest {
         assertEquals(ClubTier.PRO_FACILITY, promoted.clubTier)
         assertEquals(0, promoted.strength)
         assertEquals(ClubTier.COLLEGE_REC.trophyShardReward, promoted.trophyShards)
+        assertTrue("bro_joe" in promoted.recruitedBros)
         assertEquals(2, promoted.broStars["bro_joe"])
         assertEquals(4, promoted.supplements["supp_creatine"])
     }

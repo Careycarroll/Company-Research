@@ -106,6 +106,8 @@ enum class PersistentKind {
     STARTING_CASH,
     CLUB_YIELD,
     TAP_POWER,
+    CYCLE_SPEED,
+    CURRENCY_YIELD,
     COOLDOWN_RECOVERY,
     STRENGTH_GAIN
 }
@@ -358,6 +360,26 @@ object GameConfig {
             effectPerLevel = 0.50
         ),
         PersistentUpgradeDef(
+            id = "str_cycle_speed",
+            name = "Fast-Twitch Fiber",
+            description = "+12% All-Floor Speed per level (Permanent)",
+            kind = PersistentKind.CYCLE_SPEED,
+            baseStrengthCost = 3,
+            costStep = 3,
+            effectPerLevel = 0.12,
+            maxLevel = 20
+        ),
+        PersistentUpgradeDef(
+            id = "str_currency_yield",
+            name = "Zone Mastery",
+            description = "+20% Zone Currency Drops per level (Permanent)",
+            kind = PersistentKind.CURRENCY_YIELD,
+            baseStrengthCost = 3,
+            costStep = 3,
+            effectPerLevel = 0.20,
+            maxLevel = 20
+        ),
+        PersistentUpgradeDef(
             id = "str_cooldown",
             name = "Active Recovery",
             description = "+15% Skill Cooldown Speed per level",
@@ -385,13 +407,18 @@ object GameConfig {
 
     val gymBros: List<GymBroDef> = listOf(
         GymBroDef("bro_joe", ZoneId.LOCKER, "Janitor Joe", "Locker Captain", "FLOOR IS SPOTLESS!", BigNum.of(150.0), 1.25, 1.50),
-        GymBroDef("bro_bw", ZoneId.BODYWEIGHT, "Calisthenics Kai", "Bar Star", "CLEAN FORM!", BigNum.of(800.0), 1.25, 1.60),
+        GymBroDef("bro_bw", ZoneId.BODYWEIGHT, "Average Joe", "Bodyweight Regular", "JUST SHOW UP!", BigNum.of(800.0), 1.25, 1.60),
         GymBroDef("bro_cardio", ZoneId.CARDIO, "Pace Setter Sam", "Cardio Pacer", "NO DAYS OFF!", BigNum.of(5_000.0), 1.30, 1.60),
         GymBroDef("bro_cycle", ZoneId.CYCLE, "Cadence Chloe", "Spin Lead", "CRANK THE DIAL!", BigNum.of(40_000.0), 1.30, 1.65),
         GymBroDef("bro_db", ZoneId.DUMBBELL, "Pump Pete", "Dumbbell Coach", "CHEST UP!", BigNum.of(350_000.0), 1.30, 1.70),
-        GymBroDef("bro_bench", ZoneId.BENCH, "Spotter Ben", "Bench Specialist", "ALL YOU BRO!", BigNum.of(3_000_000.0), 1.35, 1.75),
-        GymBroDef("bro_chad", ZoneId.POWER_RACK, "Spotter Chad", "PR Spotter", "LIGHTWEIGHT BABY!", BigNum.of(25_000_000.0), 1.35, 1.85),
-        GymBroDef("bro_cf", ZoneId.CROSSFIT, "WOD Maya", "CrossFit Coach", "ONE MORE REP!", BigNum.of(220_000_000.0), 1.40, 1.90)
+        GymBroDef("bro_bench", ZoneId.BENCH, "Spotter Sam", "Bench Specialist", "ALL YOU BRO!", BigNum.of(3_000_000.0), 1.35, 1.75),
+        GymBroDef("bro_larry", ZoneId.POWER_RACK, "Big Lift Larry", "PR Spotter", "LIGHTWEIGHT BABY!", BigNum.of(25_000_000.0), 1.35, 1.85),
+        GymBroDef("bro_cf", ZoneId.CROSSFIT, "WOD Maya", "CrossFit Coach", "ONE MORE REP!", BigNum.of(220_000_000.0), 1.40, 1.90),
+        GymBroDef("bro_yoga", ZoneId.YOGA, "Zen Zara", "Mobility Coach", "BREATHE DEEP!", BigNum.of(1_800_000_000.0), 1.40, 2.00),
+        GymBroDef("bro_pool", ZoneId.POOL, "Lifeguard Leo", "Swim Coach", "KEEP KICKING!", BigNum.of(15_000_000_000.0), 1.40, 2.10),
+        GymBroDef("bro_sauna", ZoneId.SAUNA, "Steam Guru Gus", "Recovery Pro", "SWEAT IT OUT!", BigNum.of(120_000_000_000.0), 1.45, 2.20),
+        GymBroDef("bro_tan", ZoneId.TANNING, "Bronzer Bella", "Prep Specialist", "STAGE READY!", BigNum.of(950_000_000_000.0), 1.45, 2.30),
+        GymBroDef("bro_posing", ZoneId.POSING, "Posing Pro Victor", "Stage Legend", "HIT THE POSE!", BigNum.of(8_000_000_000_000.0), 1.50, 2.50)
     )
 
     private val broById = gymBros.associateBy { it.id }

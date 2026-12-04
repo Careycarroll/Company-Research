@@ -80,6 +80,12 @@ object GameEngine {
                 mult *= (1.0 + lvl * upg.effectPerLevel)
             }
         }
+        for (perk in GameConfig.persistentUpgrades) {
+            if (perk.kind == PersistentKind.CURRENCY_YIELD) {
+                val lvl = state.persistentUpgrades[perk.id] ?: 0
+                mult *= (1.0 + lvl * perk.effectPerLevel)
+            }
+        }
         return mult
     }
 
@@ -107,6 +113,12 @@ object GameEngine {
             if (upg.kind == RunUpgradeKind.CYCLE_SPEED) {
                 val lvl = state.runUpgrades[upg.id] ?: 0
                 mult *= (1.0 + lvl * upg.effectPerLevel)
+            }
+        }
+        for (perk in GameConfig.persistentUpgrades) {
+            if (perk.kind == PersistentKind.CYCLE_SPEED) {
+                val lvl = state.persistentUpgrades[perk.id] ?: 0
+                mult *= (1.0 + lvl * perk.effectPerLevel)
             }
         }
         for (supp in GameConfig.supplements) {
@@ -483,6 +495,9 @@ object GameEngine {
         }
     }
 
+    fun highestFloorUnlocked(state: GameState): Int =
+        state.floors.entries.filter { it.value.unlocked }.maxOfOrNull { it.key } ?: 0
+
     fun prestigePreviewStrength(state: GameState): Int {
         val ratio = (state.runCashEarned / PRESTIGE_BASE_CASH).toDouble()
         if (ratio < 1.0) return 0
@@ -493,7 +508,8 @@ object GameEngine {
                 gainMult += lvl * perk.effectPerLevel
             }
         }
-        return floor(ratio.pow(0.4) * gainMult).toInt().coerceAtLeast(1)
+        val depthMult = 1.12.pow(highestFloorUnlocked(state))
+        return floor(ratio.pow(0.4) * depthMult * gainMult).toInt().coerceAtLeast(1)
     }
 
     fun prestige(state: GameState): GameState {
@@ -510,7 +526,6 @@ object GameEngine {
             floors = GameState.defaultFloors(),
             zoneCurrencies = emptyMap(),
             runUpgrades = emptyMap(),
-            recruitedBros = emptySet(),
             skills = emptyMap(),
             prestigeCount = state.prestigeCount + 1,
             strength = state.strength + earnedStrength
@@ -519,7 +534,8 @@ object GameEngine {
 
     fun canPromoteWorld(state: GameState): Boolean {
         state.clubTier.next() ?: return false
-        return state.worldCashEarned >= state.clubTier.promotionGateCash
+        val reachedTopFloor = highestFloorUnlocked(state) >= GameConfig.floors.lastIndex
+        return reachedTopFloor && state.worldCashEarned >= state.clubTier.promotionGateCash
     }
 
     fun promoteWorld(state: GameState): GameState {
@@ -535,7 +551,6 @@ object GameEngine {
             zoneCurrencies = emptyMap(),
             runUpgrades = emptyMap(),
             persistentUpgrades = emptyMap(),
-            recruitedBros = emptySet(),
             skills = emptyMap(),
             strength = 0,
             prestigeCount = 0,
