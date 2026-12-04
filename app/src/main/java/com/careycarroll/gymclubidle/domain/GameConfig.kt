@@ -20,6 +20,7 @@ enum class ZoneId(
     YOGA("Yoga Studio", "Mobility & Recovery", "Focus"),
     POOL("Lap Pool", "Endurance Lanes", "Laps"),
     SAUNA("Sauna", "Heat & Recovery", "Steam"),
+    TANNING("Tanning Room", "Booths & Spray Tans", "Glow"),
     POSING("Posing Room", "Mirrors & Stage", "Gold")
 }
 
@@ -165,11 +166,12 @@ object GameConfig {
         ZoneId.CYCLE to listOf("Warm-Up Spin", "Hill Climb", "Sprint Intervals"),
         ZoneId.DUMBBELL to listOf("Curl Racks", "Shoulder Press", "Farmers Walk"),
         ZoneId.BENCH to listOf("Flat Bench", "Incline Bench", "Decline Bench"),
-        ZoneId.POWER_RACK to listOf("Back Squat Rack", "Deadlift Platform", "Overhead Press"),
+        ZoneId.POWER_RACK to listOf("Back Squat Rack", "Deadlift Platform", "Overhead Press", "Barbell Rows"),
         ZoneId.CROSSFIT to listOf("Box Jumps", "Rope Climbs", "Turf Sleds"),
         ZoneId.YOGA to listOf("Mobility Flow", "Breathwork", "Core Balance"),
         ZoneId.POOL to listOf("Freestyle Lane", "Kickboard Drills", "Endurance Sets"),
         ZoneId.SAUNA to listOf("Cedar Benches", "Hot Stones", "Cold Plunge"),
+        ZoneId.TANNING to listOf("Stand-Up Booth", "UV Lay-Down Bed", "Spray Tan Suite"),
         ZoneId.POSING to listOf("Mirror Wall", "Stage Spotlights", "Championship Stage")
     )
 
@@ -196,6 +198,12 @@ object GameConfig {
 
                 val (pZone, pWeight, sZone, sWeight) = when {
                     idx == 0 -> Quad(zone, 1.0, null, 0.0)
+                    nextZone != null && names.size == 4 -> when (fIdx) {
+                        0 -> Quad(zone, 0.80, nextZone, 0.20)
+                        1 -> Quad(zone, 0.60, nextZone, 0.40)
+                        2 -> Quad(zone, 0.40, nextZone, 0.60)
+                        else -> Quad(zone, 0.20, nextZone, 0.80)
+                    }
                     nextZone != null && fIdx == 0 -> Quad(zone, 0.80, nextZone, 0.20)
                     nextZone != null && fIdx == 1 -> Quad(zone, 0.50, nextZone, 0.50)
                     nextZone != null && fIdx == 2 -> Quad(zone, 0.20, nextZone, 0.80)

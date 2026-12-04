@@ -14,22 +14,27 @@ Instead of mining ore nodes on numbered floors, the player trains and upgrades a
 
 ---
 
-## 2. Club Zones & Floors (12 Zones × 3 Floors = 36 Floors)
+## 2. Club Zones & Floors (13 Zones, Variable Floors = 40 Floors)
 
-Following the *Idle Obelisk Miner* model, the club is organized into **12 Zones**, each containing **3 Floors** (36 Floors per Club Tier). Each Zone has its own **Zone Currency**, and floors transition between currencies with **80/20 → 50/50 → 20/80** drop weights all the way down:
+Following the *Idle Obelisk Miner* model, the club is organized into **13 Zones**, each containing **3–4 Floors** (40 Floors per Club Tier). Each Zone has its own **Zone Currency**, and floors transition between currencies with **80/20 → 50/50 → 20/80** (or `80/20 → 60/40 → 40/60 → 20/80` on 4-floor zones) drop weights all the way down:
 
-1. **Locker Room** (*Towels*) — Check-In Desk, Lockers, Showers
-2. **Bodyweight** (*Reps*) — Push-Ups, Sit-Ups, Pull-Ups
-3. **Cardio Room** (*Sweat*) — Treadmills, Rowers, Stair Climbers
+1. **Locker Room** (*Towels*) — Check-In Desk, Main Lockers, Recovery Showers
+2. **Bodyweight** (*Reps*) — Push-Ups Mat, Sit-Ups Corner, Pull-Up Rig
+3. **Cardio Room** (*Sweat*) — Treadmills, Rowing Ergometers, Stair Climbers
 4. **Cycle Studio** (*Watts*) — Warm-Up Spin, Hill Climb, Sprint Intervals
 5. **Dumbbell Room** (*Grips*) — Curl Racks, Shoulder Press, Farmers Walk
-6. **Bench** (*Plates*) — Flat Bench, Incline Bench, Decline Bench
-7. **Power Rack** (*Chalk*) — Back Squat, Deadlift, Overhead Press
+6. **Bench Zone** (*Plates*) — Flat Bench, Incline Bench, Decline Bench
+7. **Power Rack** (*Chalk*) — Back Squat Rack, Deadlift Platform, Overhead Press, Barbell Rows
 8. **CrossFit** (*Grit*) — Box Jumps, Rope Climbs, Turf Sleds
 9. **Yoga Studio** (*Focus*) — Mobility Flow, Breathwork, Core Balance
 10. **Lap Pool** (*Laps*) — Freestyle Lane, Kickboard Drills, Endurance Sets
 11. **Sauna** (*Steam*) — Cedar Benches, Hot Stones, Cold Plunge
-12. **Posing Room** (*Gold*) — Mirror Wall, Stage Spotlights, Championship Stage
+12. **Tanning Room** (*Glow*) — Stand-Up Booth, UV Lay-Down Bed, Spray Tan Suite
+13. **Posing Room** (*Gold*) — Mirror Wall, Stage Spotlights, Championship Stage
+
+### Standalone Machines System *(Planned — Separate from Zones/Floors)*
+- Independent commercial gym machines (*Leg Press*, *Lat Pulldown*, *Cable Crossover*, *Smith Machine*, *Pec Deck*) installed and upgraded with **Cash + Zone Currencies**.
+- Operates outside the Zone/Floor ladder, generating passive Cash/s and club-wide stat multipliers.
 
 ---
 

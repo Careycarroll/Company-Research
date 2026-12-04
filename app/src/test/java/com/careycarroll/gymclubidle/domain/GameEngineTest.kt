@@ -8,9 +8,9 @@ import org.junit.Test
 class GameEngineTest {
 
     @Test
-    fun `config defines 12 zones and 36 floors with weighted drops`() {
-        assertEquals(12, ZoneId.entries.size)
-        assertEquals(36, GameConfig.floors.size)
+    fun `config defines 13 zones and 40 floors with weighted drops`() {
+        assertEquals(13, ZoneId.entries.size)
+        assertEquals(40, GameConfig.floors.size)
 
         val f0 = GameConfig.floorDef(0)
         assertEquals(1.0, f0.primaryWeight, 1e-6)

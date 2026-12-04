@@ -199,7 +199,7 @@ fun RoomStageCanvas(
             ) {
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Floor ${activeId + 1}/36 • Tap stage to rep faster",
+                        text = "Floor ${activeId + 1}/${GameConfig.floors.size} • Tap stage to rep faster",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.7f)
                     )
@@ -243,6 +243,7 @@ private fun zonePalette(zoneId: ZoneId): ZonePalette = when (zoneId) {
     ZoneId.YOGA -> ZonePalette(Color(0xFF1B2E2B), Color(0xFF26403C), Color(0xFF80CBC4))
     ZoneId.POOL -> ZonePalette(Color(0xFF132D3E), Color(0xFF1B455F), Color(0xFF4DD0E1))
     ZoneId.SAUNA -> ZonePalette(Color(0xFF362216), Color(0xFF4D3120), Color(0xFFFFCC80))
+    ZoneId.TANNING -> ZonePalette(Color(0xFF362519), Color(0xFF4F3725), Color(0xFFFFAB40))
     ZoneId.POSING -> ZonePalette(Color(0xFF241D2E), Color(0xFF352A44), Color(0xFFFFD54F))
 }
 
