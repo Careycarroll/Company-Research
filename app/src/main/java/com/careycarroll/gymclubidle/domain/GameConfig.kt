@@ -508,16 +508,60 @@ object GameConfig {
 
     fun supplementDef(id: String): SupplementDef? = supplementById[id]
 
-    val machines: List<MachineDef> = listOf(
-        MachineDef(0, "Leg Press", "45° Sled", BigNum.of(500.0), BigNum.of(10.0), MachineRewardKind.CLUB_CASH, 0.25, "+25% Club Cash", 2),
-        MachineDef(1, "Lat Pulldown", "Wide-Grip Stack", BigNum.of(6_000.0), BigNum.of(120.0), MachineRewardKind.TAP_POWER, 0.35, "+35% Tap Power", 3),
-        MachineDef(2, "Cable Crossover", "Dual Pulley Tower", BigNum.of(85_000.0), BigNum.of(1_500.0), MachineRewardKind.CURRENCY_YIELD, 0.25, "+25% Zone Drops", 4),
-        MachineDef(3, "Smith Machine", "Guided Barbell", BigNum.of(1_500_000.0), BigNum.of(22_000.0), MachineRewardKind.CYCLE_SPEED, 0.20, "+20% Floor Speed", 5),
-        MachineDef(4, "Pec Deck", "Butterfly Fly", BigNum.of(35_000_000.0), BigNum.of(400_000.0), MachineRewardKind.COOLDOWN_SPEED, 0.20, "+20% Cooldown Speed", 6),
-        MachineDef(5, "Hack Squat", "Linear Bearing", BigNum.of(900_000_000.0), BigNum.of(8_500_000.0), MachineRewardKind.CLUB_CASH, 0.50, "+50% Club Cash", 8),
-        MachineDef(6, "Seated Calf Raise", "Plate-Loaded", BigNum.of(25_000_000_000.0), BigNum.of(200_000_000.0), MachineRewardKind.TAP_POWER, 0.60, "+60% Tap Power", 10),
-        MachineDef(7, "Olympic Monolift", "Competition Rig", BigNum.of(800_000_000_000.0), BigNum.of(6_000_000_000.0), MachineRewardKind.CLUB_CASH, 1.00, "+100% Club Cash", 15)
-    )
+    val machines: List<MachineDef> = buildMachines()
+
+    private fun buildMachines(): List<MachineDef> {
+        val specs = listOf(
+            Triple("Leg Press", "45° Sled", MachineRewardKind.CLUB_CASH),
+            Triple("Lat Pulldown", "Wide-Grip Stack", MachineRewardKind.TAP_POWER),
+            Triple("Chest Press", "Converging Arms", MachineRewardKind.CURRENCY_YIELD),
+            Triple("Seated Cable Row", "Low Pulley", MachineRewardKind.CYCLE_SPEED),
+            Triple("Leg Extension", "Quad Isolator", MachineRewardKind.COOLDOWN_SPEED),
+            Triple("Lying Leg Curl", "Hamstring Bench", MachineRewardKind.CLUB_CASH),
+            Triple("Shoulder Press", "Overhead Stack", MachineRewardKind.TAP_POWER),
+            Triple("Cable Crossover", "Dual Pulley Tower", MachineRewardKind.CURRENCY_YIELD),
+            Triple("Smith Machine", "Guided Barbell", MachineRewardKind.CYCLE_SPEED),
+            Triple("Pec Deck", "Butterfly Fly", MachineRewardKind.COOLDOWN_SPEED),
+            Triple("Preacher Curl", "Arm Blaster", MachineRewardKind.CLUB_CASH),
+            Triple("Tricep Dip Machine", "Weighted Lever", MachineRewardKind.TAP_POWER),
+            Triple("Hack Squat", "Linear Bearing", MachineRewardKind.CURRENCY_YIELD),
+            Triple("T-Bar Row", "Chest-Supported", MachineRewardKind.CYCLE_SPEED),
+            Triple("Standing Calf Raise", "Heavy Yoke", MachineRewardKind.COOLDOWN_SPEED),
+            Triple("Ab Crunch Machine", "Selectorized Core", MachineRewardKind.CLUB_CASH),
+            Triple("Hip Thrust Machine", "Belt-Loaded", MachineRewardKind.TAP_POWER),
+            Triple("Reverse Hyper", "Posterior Chain", MachineRewardKind.CURRENCY_YIELD),
+            Triple("Belt Squat", "Pit Shark", MachineRewardKind.CYCLE_SPEED),
+            Triple("Pendulum Squat", "Arc Lever", MachineRewardKind.COOLDOWN_SPEED),
+            Triple("Viking Press", "Neutral-Grip", MachineRewardKind.CLUB_CASH),
+            Triple("Iso-Lateral Chest", "Plate-Loaded", MachineRewardKind.TAP_POWER),
+            Triple("Iso-Lateral Row", "Plate-Loaded", MachineRewardKind.CURRENCY_YIELD),
+            Triple("Olympic Monolift", "Competition Rig", MachineRewardKind.CYCLE_SPEED),
+            Triple("Titan Apex Rig", "World-Class Frame", MachineRewardKind.CLUB_CASH)
+        )
+        return specs.mapIndexed { rank, (name, subtitle, kind) ->
+            val maxLoad = BigNum.of(450.0 * 3.1.pow(rank))
+            val armor = BigNum.of(8.0 * 2.95.pow(rank))
+            val (bonus, label) = when (kind) {
+                MachineRewardKind.CLUB_CASH -> 0.25 to "+25% Club Cash"
+                MachineRewardKind.TAP_POWER -> 0.30 to "+30% Tap Power"
+                MachineRewardKind.CURRENCY_YIELD -> 0.20 to "+20% Zone Drops"
+                MachineRewardKind.CYCLE_SPEED -> 0.15 to "+15% Floor Speed"
+                MachineRewardKind.COOLDOWN_SPEED -> 0.15 to "+15% Cooldown Speed"
+            }
+            val shards = 2 + (rank / 2)
+            MachineDef(
+                rank = rank,
+                name = name,
+                subtitle = subtitle,
+                maxLoad = maxLoad,
+                armor = armor,
+                rewardKind = kind,
+                rewardBonus = bonus,
+                rewardLabel = label,
+                shardReward = shards
+            )
+        }
+    }
 
     fun machineDef(rank: Int): MachineDef? = machines.getOrNull(rank)
 
