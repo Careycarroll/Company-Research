@@ -35,7 +35,7 @@ Keep layers cleanly separated:
 - **Flutter:** Installed via Homebrew (`/opt/homebrew/bin/flutter`)
 - **Java:** OpenJDK 21 (`/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`)
 - **Android SDK:** `android-35` (`/opt/homebrew/share/android-commandlinetools`)
-- **Android Emulator:** AVD `GymClubPixel`
+- **Android Emulator:** AVD `Pixel7_API35`
 - **GitHub CLI:** `gh` authenticated as `Careycarroll`
 
 ---
