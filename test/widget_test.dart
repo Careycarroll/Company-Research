@@ -1,30 +1,63 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
+import 'package:company_research/domain/models/company.dart';
+import 'package:company_research/domain/models/feed_item.dart';
+import 'package:company_research/domain/models/feed_source.dart';
+import 'package:company_research/domain/models/research_tag.dart';
+import 'package:company_research/domain/repositories/feed_repository.dart';
+import 'package:company_research/domain/repositories/ticker_repository.dart';
 import 'package:company_research/main.dart';
+import 'package:company_research/state/research_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _StubTickerRepository implements TickerRepository {
+  @override
+  Future<Company?> resolveExact(String tickerOrName) async => null;
+
+  @override
+  Future<List<Company>> search(String query, {int limit = 15}) async =>
+      const [];
+}
+
+class _StubFeedRepository implements FeedRepository {
+  @override
+  Future<FeedFetchResult> fetchCompanyFeed(
+    Company company, {
+    Set<FeedSource>? sources,
+  }) async {
+    return FeedFetchResult(
+      items: [
+        FeedItem(
+          id: 'aapl-1',
+          title: 'Apple unveils next-gen M-series silicon',
+          summary: 'New hardware lineup announced.',
+          url: 'https://example.com/aapl-1',
+          publishedAt: DateTime.utc(2026, 12, 6, 12),
+          source: FeedSource.googleNews,
+          tags: const {ResearchTag.news},
+        ),
+      ],
+    );
+  }
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('quick-pick company chip loads research feed', (tester) async {
+    final controller = ResearchController(
+      tickerRepository: _StubTickerRepository(),
+      feedRepository: _StubFeedRepository(),
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(CompanyResearchApp(controller: controller));
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.text('Search any public company'), findsOneWidget);
+    expect(find.text('AAPL • Apple Inc.'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('AAPL • Apple Inc.'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Apple unveils next-gen M-series silicon'),
+      findsOneWidget,
+    );
+    expect(find.text('CIK 0000320193 • 1 items'), findsOneWidget);
   });
 }

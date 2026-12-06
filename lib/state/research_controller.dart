@@ -1,0 +1,209 @@
+import 'package:flutter/foundation.dart';
+
+import '../domain/models/company.dart';
+import '../domain/models/feed_item.dart';
+import '../domain/models/feed_source.dart';
+import '../domain/models/research_tag.dart';
+import '../domain/repositories/feed_repository.dart';
+import '../domain/repositories/ticker_repository.dart';
+
+/// Coordinates company search, ticker resolution, feed loading, and filters.
+class ResearchController extends ChangeNotifier {
+  ResearchController({
+    required this._tickerRepository,
+    required this._feedRepository,
+  });
+
+  final TickerRepository _tickerRepository;
+  final FeedRepository _feedRepository;
+
+  String _query = '';
+  List<Company> _searchResults = const [];
+  bool _isSearching = false;
+
+  Company? _selectedCompany;
+  List<FeedItem> _allItems = const [];
+  bool _isLoadingFeed = false;
+  Map<FeedSource, String> _sourceErrors = const {};
+  String? _generalError;
+
+  Set<FeedSource> _selectedSources = const {};
+  Set<ResearchTag> _selectedTags = const {};
+  FeedItem? _selectedItem;
+
+  int _searchEpoch = 0;
+  int _feedEpoch = 0;
+
+  String get query => _query;
+  List<Company> get searchResults => _searchResults;
+  bool get isSearching => _isSearching;
+
+  Company? get selectedCompany => _selectedCompany;
+  List<FeedItem> get allItems => _allItems;
+  bool get isLoadingFeed => _isLoadingFeed;
+  Map<FeedSource, String> get sourceErrors => _sourceErrors;
+  String? get generalError => _generalError;
+
+  Set<FeedSource> get selectedSources => _selectedSources;
+  Set<ResearchTag> get selectedTags => _selectedTags;
+  FeedItem? get selectedItem => _selectedItem;
+
+  bool get hasActiveFilters =>
+      _selectedSources.isNotEmpty || _selectedTags.isNotEmpty;
+
+  bool get hasCorsError =>
+      _sourceErrors.values.any((msg) => msg.toLowerCase().contains('cors'));
+
+  /// Items filtered by the active source and tag selections.
+  List<FeedItem> get filteredItems {
+    if (!hasActiveFilters) return _allItems;
+
+    return _allItems
+        .where((item) {
+          final matchesSource =
+              _selectedSources.isEmpty ||
+              item.allSources.any(_selectedSources.contains);
+          final matchesTag =
+              _selectedTags.isEmpty || item.tags.any(_selectedTags.contains);
+          return matchesSource && matchesTag;
+        })
+        .toList(growable: false);
+  }
+
+  /// Updates the search query and fetches ranked autocomplete suggestions.
+  Future<void> updateQuery(String value) async {
+    _query = value;
+    final trimmed = value.trim();
+    final epoch = ++_searchEpoch;
+
+    if (trimmed.isEmpty) {
+      _searchResults = const [];
+      _isSearching = false;
+      notifyListeners();
+      return;
+    }
+
+    _isSearching = true;
+    notifyListeners();
+
+    try {
+      final results = await _tickerRepository.search(trimmed, limit: 12);
+      if (epoch != _searchEpoch) return;
+      _searchResults = results;
+    } catch (_) {
+      if (epoch != _searchEpoch) return;
+      _searchResults = const [];
+    } finally {
+      if (epoch == _searchEpoch) {
+        _isSearching = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Resolves [rawQuery] to an exact match or top search hit, then loads its feed.
+  Future<void> submitQuery(String rawQuery) async {
+    final trimmed = rawQuery.trim();
+    if (trimmed.isEmpty) return;
+
+    _generalError = null;
+    final exact = await _tickerRepository.resolveExact(trimmed);
+    if (exact != null) {
+      await selectCompany(exact);
+      return;
+    }
+
+    final matches = await _tickerRepository.search(trimmed, limit: 1);
+    if (matches.isNotEmpty) {
+      await selectCompany(matches.first);
+      return;
+    }
+
+    _generalError = 'No public company found matching "$trimmed".';
+    notifyListeners();
+  }
+
+  /// Selects [company], clears suggestions, and fetches its live research feed.
+  Future<void> selectCompany(Company company) async {
+    _selectedCompany = company;
+    _query = '${company.ticker} — ${company.name}';
+    _searchResults = const [];
+    _generalError = null;
+    _selectedItem = null;
+    await refreshFeed();
+  }
+
+  /// Reloads the live feed for [selectedCompany].
+  Future<void> refreshFeed() async {
+    final company = _selectedCompany;
+    if (company == null) return;
+
+    final epoch = ++_feedEpoch;
+    _isLoadingFeed = true;
+    _sourceErrors = const {};
+    _generalError = null;
+    notifyListeners();
+
+    try {
+      final result = await _feedRepository.fetchCompanyFeed(company);
+      if (epoch != _feedEpoch) return;
+
+      _allItems = result.items;
+      _sourceErrors = result.sourceErrors;
+      if (_selectedItem != null && !_allItems.contains(_selectedItem)) {
+        _selectedItem = null;
+      }
+    } catch (error) {
+      if (epoch != _feedEpoch) return;
+      _generalError = 'Unable to load feed: $error';
+    } finally {
+      if (epoch == _feedEpoch) {
+        _isLoadingFeed = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void toggleSource(FeedSource source) {
+    final next = {..._selectedSources};
+    if (!next.add(source)) {
+      next.remove(source);
+    }
+    _selectedSources = Set.unmodifiable(next);
+    notifyListeners();
+  }
+
+  void toggleTag(ResearchTag tag) {
+    final next = {..._selectedTags};
+    if (!next.add(tag)) {
+      next.remove(tag);
+    }
+    _selectedTags = Set.unmodifiable(next);
+    notifyListeners();
+  }
+
+  void clearFilters() {
+    if (!hasActiveFilters) return;
+    _selectedSources = const {};
+    _selectedTags = const {};
+    notifyListeners();
+  }
+
+  void selectItem(FeedItem? item) {
+    _selectedItem = item;
+    notifyListeners();
+  }
+
+  void clearSelection() {
+    _feedEpoch++;
+    _selectedCompany = null;
+    _allItems = const [];
+    _sourceErrors = const {};
+    _generalError = null;
+    _selectedItem = null;
+    _isLoadingFeed = false;
+    _query = '';
+    _searchResults = const [];
+    notifyListeners();
+  }
+}
