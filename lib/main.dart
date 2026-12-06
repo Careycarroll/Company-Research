@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'core/theme/app_theme.dart';
+
 void main() {
   runApp(const MyApp());
 }
@@ -11,14 +13,10 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // Use InkRipple instead of InkSparkle so widget tests on the SkSL
-        // backend do not fail loading ink_sparkle.frag.
-        splashFactory: InkRipple.splashFactory,
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      title: 'Company Research',
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      home: const MyHomePage(title: 'Company Research'),
     );
   }
 }
