@@ -62,10 +62,65 @@ void main() {
       expect(capturedHeaders?['Accept'], 'application/xml');
     });
 
+    test('falls back to second Web proxy when first fails', () async {
+      final attemptedHosts = <String>[];
+
+      final client = DefaultAppHttpClient(
+        isWeb: true,
+        corsProxyUrl: '',
+        webCorsProxies: const [
+          'https://proxy-one.example/?url=',
+          'https://proxy-two.example/?url=',
+        ],
+        client: MockClient((request) async {
+          attemptedHosts.add(request.url.host);
+          if (request.url.host == 'proxy-one.example') {
+            return http.Response('rate limited', 429);
+          }
+          return http.Response('<rss/>', 200);
+        }),
+      );
+
+      final response = await client.get(
+        Uri.parse('https://news.google.com/rss/search?q=PLTR'),
+      );
+
+      expect(response.statusCode, 200);
+      expect(attemptedHosts, ['proxy-one.example', 'proxy-two.example']);
+    });
+
+    test('falls back to second Web proxy when first fails', () async {
+      final attemptedHosts = <String>[];
+
+      final client = DefaultAppHttpClient(
+        isWeb: true,
+        corsProxyUrl: '',
+        webCorsProxies: const [
+          'https://proxy-one.example/?url=',
+          'https://proxy-two.example/?url=',
+        ],
+        client: MockClient((request) async {
+          attemptedHosts.add(request.url.host);
+          if (request.url.host == 'proxy-one.example') {
+            return http.Response('rate limited', 429);
+          }
+          return http.Response('<rss/>', 200);
+        }),
+      );
+
+      final response = await client.get(
+        Uri.parse('https://news.google.com/rss/search?q=PLTR'),
+      );
+
+      expect(response.statusCode, 200);
+      expect(attemptedHosts, ['proxy-one.example', 'proxy-two.example']);
+    });
+
     test('flags isCorsLikely when Web request throws ClientException without proxy', () async {
       final client = DefaultAppHttpClient(
         isWeb: true,
         corsProxyUrl: '',
+        webCorsProxies: const [],
         client: MockClient((_) async {
           throw http.ClientException('XMLHttpRequest error');
         }),

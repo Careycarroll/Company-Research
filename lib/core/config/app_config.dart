@@ -8,6 +8,12 @@ abstract final class AppConfig {
   /// `--dart-define=CORS_PROXY_URL=https://your-proxy.example/?url=`.
   static const String corsProxyUrl = String.fromEnvironment('CORS_PROXY_URL');
 
+  /// Fallback public CORS proxies used on Web when [corsProxyUrl] is unset.
+  static const List<String> defaultWebCorsProxies = [
+    'https://corsproxy.io/?url=',
+    'https://api.allorigins.win/raw?url=',
+  ];
+
   /// Default timeout for network requests.
   static const Duration requestTimeout = Duration(seconds: 15);
 }

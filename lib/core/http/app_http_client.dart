@@ -52,23 +52,43 @@ class DefaultAppHttpClient implements AppHttpClient {
     http.Client? client,
     bool? isWeb,
     String? corsProxyUrl,
+    List<String>? webCorsProxies,
     Duration? defaultTimeout,
   }) : _client = client ?? http.Client(),
        _isWeb = isWeb ?? kIsWeb,
-       _corsProxyUrl = (corsProxyUrl ?? AppConfig.corsProxyUrl).trim(),
+       _webProxies = _resolveProxyChain(
+         customProxy: corsProxyUrl ?? AppConfig.corsProxyUrl,
+         fallbackProxies: webCorsProxies ?? AppConfig.defaultWebCorsProxies,
+       ),
        _defaultTimeout = defaultTimeout ?? AppConfig.requestTimeout;
 
   final http.Client _client;
   final bool _isWeb;
-  final String _corsProxyUrl;
+  final List<String> _webProxies;
   final Duration _defaultTimeout;
 
-  /// Resolves the target URI, routing through [_corsProxyUrl] on Web when set.
-  Uri resolveRequestUri(Uri target) {
-    if (!_isWeb || _corsProxyUrl.isEmpty) {
-      return target;
+  static List<String> _resolveProxyChain({
+    required String customProxy,
+    required List<String> fallbackProxies,
+  }) {
+    final trimmed = customProxy.trim();
+    if (trimmed.isNotEmpty) {
+      return [trimmed];
     }
-    return Uri.parse('$_corsProxyUrl${Uri.encodeComponent(target.toString())}');
+    return fallbackProxies
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  /// Resolves the target URI, routing through [proxyPrefix] on Web when set.
+  Uri resolveRequestUri(Uri target, {String? proxyPrefix}) {
+    if (!_isWeb) return target;
+    final prefix =
+        (proxyPrefix ?? (_webProxies.isNotEmpty ? _webProxies.first : ''))
+            .trim();
+    if (prefix.isEmpty) return target;
+    return Uri.parse('$prefix${Uri.encodeComponent(target.toString())}');
   }
 
   /// Strips browser-forbidden headers (such as `User-Agent`) on Web requests.
@@ -87,19 +107,54 @@ class DefaultAppHttpClient implements AppHttpClient {
     Map<String, String>? headers,
     Duration? timeout,
   }) async {
-    final effectiveUri = resolveRequestUri(uri);
     final effectiveHeaders = resolveHeaders(headers);
     final effectiveTimeout = timeout ?? _defaultTimeout;
 
+    if (!_isWeb || _webProxies.isEmpty) {
+      return _executeGet(
+        originalUri: uri,
+        effectiveUri: uri,
+        headers: effectiveHeaders,
+        timeout: effectiveTimeout,
+        hasProxy: false,
+      );
+    }
+
+    HttpFetchException? lastError;
+    for (final proxy in _webProxies) {
+      final proxiedUri = resolveRequestUri(uri, proxyPrefix: proxy);
+      try {
+        return await _executeGet(
+          originalUri: uri,
+          effectiveUri: proxiedUri,
+          headers: effectiveHeaders,
+          timeout: effectiveTimeout,
+          hasProxy: true,
+        );
+      } on HttpFetchException catch (error) {
+        lastError = error;
+      }
+    }
+
+    throw lastError!;
+  }
+
+  Future<HttpResponse> _executeGet({
+    required Uri originalUri,
+    required Uri effectiveUri,
+    required Map<String, String> headers,
+    required Duration timeout,
+    required bool hasProxy,
+  }) async {
     try {
       final response = await _client
-          .get(effectiveUri, headers: effectiveHeaders)
-          .timeout(effectiveTimeout);
+          .get(effectiveUri, headers: headers)
+          .timeout(timeout);
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpFetchException(
-          message: 'HTTP ${response.statusCode} while fetching $uri',
-          uri: uri,
+          message: 'HTTP ${response.statusCode} while fetching $originalUri',
+          uri: originalUri,
           statusCode: response.statusCode,
         );
       }
@@ -112,16 +167,19 @@ class DefaultAppHttpClient implements AppHttpClient {
     } on HttpFetchException {
       rethrow;
     } on http.ClientException catch (error) {
-      final corsLikely = _isWeb && _corsProxyUrl.isEmpty;
+      final corsLikely = _isWeb && !hasProxy;
       throw HttpFetchException(
         message: corsLikely
             ? 'Network request blocked by browser CORS policy. Configure CORS_PROXY_URL for Web.'
             : 'Network error: ${error.message}',
-        uri: uri,
+        uri: originalUri,
         isCorsLikely: corsLikely,
       );
     } catch (error) {
-      throw HttpFetchException(message: 'Request failed: $error', uri: uri);
+      throw HttpFetchException(
+        message: 'Request failed: $error',
+        uri: originalUri,
+      );
     }
   }
 
