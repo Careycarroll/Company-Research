@@ -3,12 +3,14 @@ package com.careycarroll.gymclubidle.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
@@ -26,11 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.careycarroll.gymclubidle.domain.GameConfig
 import com.careycarroll.gymclubidle.domain.GameEngine
@@ -38,6 +42,7 @@ import com.careycarroll.gymclubidle.domain.GameState
 import com.careycarroll.gymclubidle.domain.ZoneId
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -67,43 +72,62 @@ fun RoomStageCanvas(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         tonalElevation = 4.dp,
         color = palette.wall
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val boxW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+            val boxH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(activeId) {
                         detectTapGestures { offset ->
-                            val xf = (offset.x / size.width.toFloat()).coerceIn(0.1f, 0.9f)
-                            val yf = (offset.y / size.height.toFloat()).coerceIn(0.15f, 0.75f)
+                            val xf = (offset.x / size.width.toFloat()).coerceIn(0.12f, 0.88f)
+                            val yf = (offset.y / size.height.toFloat()).coerceIn(0.18f, 0.72f)
                             onTapStage(xf, yf)
                         }
                     }
             ) {
                 val w = size.width
                 val h = size.height
-                val floorY = h * 0.76f
+                val floorY = h * 0.74f
 
+                // Subtle overhead gym spotlight
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            palette.accent.copy(alpha = 0.14f),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = floorY
+                    ),
+                    size = Size(w, floorY)
+                )
+
+                // Floor & baseboard
                 drawRect(
                     color = palette.floor,
                     topLeft = Offset(0f, floorY),
                     size = Size(w, h - floorY)
                 )
                 drawLine(
-                    color = palette.accent.copy(alpha = 0.4f),
+                    color = palette.accent.copy(alpha = 0.45f),
                     start = Offset(0f, floorY),
                     end = Offset(w, floorY),
-                    strokeWidth = 3f
+                    strokeWidth = 4f
                 )
 
+                // Zone-specific equipment props
                 drawZoneEquipment(floorDef.zoneId, palette.accent, w, floorY)
 
+                // Animated lifter / athlete
                 val phase = sin(cycleProgress * 2f * PI.toFloat())
                 drawLifter(
-                    centerX = w * 0.50f,
+                    centerX = w * 0.46f,
                     floorY = floorY,
                     liftPhase = phase,
                     accent = palette.accent,
@@ -115,26 +139,28 @@ fun RoomStageCanvas(
                     )
                 )
 
+                // Persistent Gym Bro in right slot
                 if (hasBro) {
                     drawGymBro(
-                        centerX = w * 0.80f,
+                        centerX = w * 0.78f,
                         floorY = floorY,
-                        bob = sin(cycleProgress * 4f * PI.toFloat()) * 4f,
+                        bob = sin(cycleProgress * 4f * PI.toFloat()) * 5f,
                         accent = Color(0xFFFFC107)
                     )
                 }
             }
 
+            // Minimal top-left floor badge + top-right bro badge
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${floorDef.zoneId.displayName} • ${floorDef.name} (Lv.${floorState?.level ?: 1})",
-                        style = MaterialTheme.typography.titleSmall,
+                        text = "${floorDef.zoneId.displayName} • ${floorDef.name}",
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
@@ -144,14 +170,14 @@ fun RoomStageCanvas(
                         "100% ${floorDef.primaryZone.currencyName}"
                     }
                     Text(
-                        text = "$${ratePerSec.format()}/s • Drops: $dropMix",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.82f)
+                        text = "Lv.${floorState?.level ?: 1} • $${ratePerSec.format()}/s • $dropMix",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.8f)
                     )
                 }
                 if (hasBro) {
                     Surface(
-                        color = Color(0xFFFFC107).copy(alpha = 0.2f),
+                        color = Color(0xFFFFC107).copy(alpha = 0.22f),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
@@ -164,44 +190,37 @@ fun RoomStageCanvas(
                 }
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                for (popup in popups) {
-                    val age = ((frameNowMs - popup.createdAtMs) / 900f).coerceIn(0f, 1f)
-                    val alpha = (1f - age).coerceIn(0f, 1f)
-                    val yOffset = -42f * age
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(
-                                start = (popup.xFraction * 240).dp,
-                                top = ((popup.yFraction * 160) + yOffset).dp
-                            )
-                    ) {
-                        Text(
-                            text = popup.text,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (popup.isTap) {
-                                Color(0xFF80CBC4).copy(alpha = alpha)
-                            } else {
-                                Color(0xFFA5D6A7).copy(alpha = alpha)
-                            }
-                        )
-                    }
-                }
+            // Floating tap / cycle popups positioned relative to actual canvas dimensions
+            for (popup in popups) {
+                val age = ((frameNowMs - popup.createdAtMs) / 900f).coerceIn(0f, 1f)
+                val alpha = (1f - age).coerceIn(0f, 1f)
+                val px = (popup.xFraction * boxW).roundToInt() - 40
+                val py = (popup.yFraction * boxH - 90f * age).roundToInt()
+                Text(
+                    text = popup.text,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (popup.isTap) {
+                        Color(0xFF80CBC4).copy(alpha = alpha)
+                    } else {
+                        Color(0xFFA5D6A7).copy(alpha = alpha)
+                    },
+                    modifier = Modifier.offset { IntOffset(px, py) }
+                )
             }
 
+            // Clean bottom cycle bar
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Floor ${activeId + 1}/${GameConfig.floors.size} • Tap stage to rep faster",
+                        text = "Floor ${activeId + 1}/${GameConfig.floors.size} • Tap anywhere to rep",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.7f)
+                        color = Color.White.copy(alpha = 0.72f)
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
@@ -210,14 +229,14 @@ fun RoomStageCanvas(
                         color = Color.White.copy(alpha = 0.85f)
                     )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 LinearProgressIndicator(
                     progress = { cycleProgress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp),
+                        .height(7.dp),
                     color = palette.accent,
-                    trackColor = Color.White.copy(alpha = 0.2f),
+                    trackColor = Color.White.copy(alpha = 0.18f),
                     strokeCap = StrokeCap.Round
                 )
             }
@@ -232,19 +251,19 @@ private data class ZonePalette(
 )
 
 private fun zonePalette(zoneId: ZoneId): ZonePalette = when (zoneId) {
-    ZoneId.LOCKER -> ZonePalette(Color(0xFF1F2A36), Color(0xFF2B3A4A), Color(0xFF4FC3F7))
-    ZoneId.BODYWEIGHT -> ZonePalette(Color(0xFF1D2C2B), Color(0xFF293E3C), Color(0xFF4DB6AC))
-    ZoneId.CARDIO -> ZonePalette(Color(0xFF232533), Color(0xFF323548), Color(0xFF81C784))
-    ZoneId.CYCLE -> ZonePalette(Color(0xFF281D38), Color(0xFF39294F), Color(0xFFCE93D8))
-    ZoneId.DUMBBELL -> ZonePalette(Color(0xFF2B2320), Color(0xFF3E312C), Color(0xFFFFB74D))
-    ZoneId.BENCH -> ZonePalette(Color(0xFF2B2026), Color(0xFF3D2C35), Color(0xFFF06292))
-    ZoneId.POWER_RACK -> ZonePalette(Color(0xFF2B1C1E), Color(0xFF3D272A), Color(0xFFE57373))
-    ZoneId.CROSSFIT -> ZonePalette(Color(0xFF26231B), Color(0xFF383327), Color(0xFFFFCA28))
-    ZoneId.YOGA -> ZonePalette(Color(0xFF1B2E2B), Color(0xFF26403C), Color(0xFF80CBC4))
-    ZoneId.POOL -> ZonePalette(Color(0xFF132D3E), Color(0xFF1B455F), Color(0xFF4DD0E1))
-    ZoneId.SAUNA -> ZonePalette(Color(0xFF362216), Color(0xFF4D3120), Color(0xFFFFCC80))
-    ZoneId.TANNING -> ZonePalette(Color(0xFF362519), Color(0xFF4F3725), Color(0xFFFFAB40))
-    ZoneId.POSING -> ZonePalette(Color(0xFF241D2E), Color(0xFF352A44), Color(0xFFFFD54F))
+    ZoneId.LOCKER -> ZonePalette(Color(0xFF1A2430), Color(0xFF263545), Color(0xFF4FC3F7))
+    ZoneId.BODYWEIGHT -> ZonePalette(Color(0xFF182625), Color(0xFF233836), Color(0xFF4DB6AC))
+    ZoneId.CARDIO -> ZonePalette(Color(0xFF1E202E), Color(0xFF2C3042), Color(0xFF81C784))
+    ZoneId.CYCLE -> ZonePalette(Color(0xFF241A33), Color(0xFF34254A), Color(0xFFCE93D8))
+    ZoneId.DUMBBELL -> ZonePalette(Color(0xFF261F1C), Color(0xFF382C27), Color(0xFFFFB74D))
+    ZoneId.BENCH -> ZonePalette(Color(0xFF261C22), Color(0xFF382831), Color(0xFFF06292))
+    ZoneId.POWER_RACK -> ZonePalette(Color(0xFF26181A), Color(0xFF382326), Color(0xFFE57373))
+    ZoneId.CROSSFIT -> ZonePalette(Color(0xFF221F18), Color(0xFF342F23), Color(0xFFFFCA28))
+    ZoneId.YOGA -> ZonePalette(Color(0xFF172825), Color(0xFF223A36), Color(0xFF80CBC4))
+    ZoneId.POOL -> ZonePalette(Color(0xFF102838), Color(0xFF183D55), Color(0xFF4DD0E1))
+    ZoneId.SAUNA -> ZonePalette(Color(0xFF301E13), Color(0xFF452B1B), Color(0xFFFFCC80))
+    ZoneId.TANNING -> ZonePalette(Color(0xFF302116), Color(0xFF473120), Color(0xFFFFAB40))
+    ZoneId.POSING -> ZonePalette(Color(0xFF201A29), Color(0xFF30263E), Color(0xFFFFD54F))
 }
 
 private fun DrawScope.drawZoneEquipment(
@@ -256,45 +275,62 @@ private fun DrawScope.drawZoneEquipment(
     when (zoneId) {
         ZoneId.LOCKER -> {
             for (i in 0..3) {
-                val x = w * (0.10f + i * 0.08f)
+                val x = w * (0.08f + i * 0.08f)
                 drawRoundRect(
-                    color = accent.copy(alpha = 0.28f),
-                    topLeft = Offset(x, floorY - 110f),
-                    size = Size(32f, 110f),
-                    cornerRadius = CornerRadius(4f, 4f)
+                    color = accent.copy(alpha = 0.25f),
+                    topLeft = Offset(x, floorY - 140f),
+                    size = Size(38f, 140f),
+                    cornerRadius = CornerRadius(6f, 6f)
                 )
             }
         }
+        ZoneId.BODYWEIGHT -> {
+            // Pull-up rig
+            drawLine(accent.copy(alpha = 0.5f), Offset(w * 0.28f, floorY), Offset(w * 0.28f, floorY - 165f), strokeWidth = 10f)
+            drawLine(accent.copy(alpha = 0.5f), Offset(w * 0.64f, floorY), Offset(w * 0.64f, floorY - 165f), strokeWidth = 10f)
+            drawLine(accent.copy(alpha = 0.6f), Offset(w * 0.28f, floorY - 165f), Offset(w * 0.64f, floorY - 165f), strokeWidth = 10f)
+        }
+        ZoneId.CARDIO, ZoneId.CYCLE -> {
+            // Treadmill / Bike base + console
+            drawRoundRect(
+                color = accent.copy(alpha = 0.30f),
+                topLeft = Offset(w * 0.34f, floorY - 24f),
+                size = Size(w * 0.26f, 24f),
+                cornerRadius = CornerRadius(8f, 8f)
+            )
+            drawLine(accent.copy(alpha = 0.45f), Offset(w * 0.56f, floorY - 24f), Offset(w * 0.60f, floorY - 110f), strokeWidth = 9f)
+        }
         ZoneId.POWER_RACK, ZoneId.BENCH, ZoneId.DUMBBELL, ZoneId.CROSSFIT -> {
-            drawRect(
-                color = accent.copy(alpha = 0.45f),
-                topLeft = Offset(w * 0.36f, floorY - 135f),
-                size = Size(10f, 135f)
-            )
-            drawRect(
-                color = accent.copy(alpha = 0.45f),
-                topLeft = Offset(w * 0.62f, floorY - 135f),
-                size = Size(10f, 135f)
-            )
-            drawRect(
-                color = accent.copy(alpha = 0.45f),
-                topLeft = Offset(w * 0.36f, floorY - 135f),
-                size = Size(w * 0.26f + 10f, 8f)
-            )
+            drawRect(accent.copy(alpha = 0.42f), Offset(w * 0.32f, floorY - 165f), Size(12f, 165f))
+            drawRect(accent.copy(alpha = 0.42f), Offset(w * 0.60f, floorY - 165f), Size(12f, 165f))
+            drawRect(accent.copy(alpha = 0.42f), Offset(w * 0.32f, floorY - 165f), Size(w * 0.28f + 12f, 10f))
         }
         ZoneId.POOL -> {
-            drawRect(
-                color = Color(0xFF29B6F6).copy(alpha = 0.35f),
-                topLeft = Offset(w * 0.08f, floorY - 22f),
-                size = Size(w * 0.84f, 22f)
+            drawRect(Color(0xFF29B6F6).copy(alpha = 0.35f), Offset(w * 0.06f, floorY - 28f), Size(w * 0.88f, 28f))
+        }
+        ZoneId.TANNING, ZoneId.SAUNA -> {
+            drawRoundRect(
+                color = accent.copy(alpha = 0.24f),
+                topLeft = Offset(w * 0.12f, floorY - 140f),
+                size = Size(85f, 140f),
+                cornerRadius = CornerRadius(12f, 12f)
             )
         }
-        else -> {
+        ZoneId.POSING -> {
+            // Stage mirror frame
             drawRoundRect(
-                color = accent.copy(alpha = 0.22f),
-                topLeft = Offset(w * 0.12f, floorY - 85f),
-                size = Size(70f, 85f),
+                color = accent.copy(alpha = 0.20f),
+                topLeft = Offset(w * 0.22f, floorY - 175f),
+                size = Size(w * 0.48f, 160f),
                 cornerRadius = CornerRadius(8f, 8f)
+            )
+        }
+        ZoneId.YOGA -> {
+            drawRoundRect(
+                color = accent.copy(alpha = 0.35f),
+                topLeft = Offset(w * 0.32f, floorY - 12f),
+                size = Size(w * 0.28f, 12f),
+                cornerRadius = CornerRadius(6f, 6f)
             )
         }
     }
@@ -307,24 +343,24 @@ private fun DrawScope.drawLifter(
     accent: Color,
     hasBarbell: Boolean
 ) {
-    val squatDrop = (1f - liftPhase) * 10f
-    val headY = floorY - 96f + squatDrop
-    val shoulderY = floorY - 76f + squatDrop
-    val hipY = floorY - 40f + squatDrop * 0.6f
+    val squatDrop = (1f - liftPhase) * 14f
+    val headY = floorY - 122f + squatDrop
+    val shoulderY = floorY - 96f + squatDrop
+    val hipY = floorY - 50f + squatDrop * 0.6f
 
-    drawLine(Color.White, Offset(centerX - 12f, floorY), Offset(centerX - 6f, hipY), strokeWidth = 7f, cap = StrokeCap.Round)
-    drawLine(Color.White, Offset(centerX + 12f, floorY), Offset(centerX + 6f, hipY), strokeWidth = 7f, cap = StrokeCap.Round)
-    drawLine(accent, Offset(centerX, hipY), Offset(centerX, shoulderY), strokeWidth = 10f, cap = StrokeCap.Round)
+    drawLine(Color.White, Offset(centerX - 16f, floorY), Offset(centerX - 8f, hipY), strokeWidth = 9f, cap = StrokeCap.Round)
+    drawLine(Color.White, Offset(centerX + 16f, floorY), Offset(centerX + 8f, hipY), strokeWidth = 9f, cap = StrokeCap.Round)
+    drawLine(accent, Offset(centerX, hipY), Offset(centerX, shoulderY), strokeWidth = 13f, cap = StrokeCap.Round)
 
-    val handY = shoulderY - 18f + liftPhase * 12f
-    drawLine(Color.White, Offset(centerX - 6f, shoulderY), Offset(centerX - 24f, handY), strokeWidth = 6f, cap = StrokeCap.Round)
-    drawLine(Color.White, Offset(centerX + 6f, shoulderY), Offset(centerX + 24f, handY), strokeWidth = 6f, cap = StrokeCap.Round)
-    drawCircle(color = Color(0xFFFFCCBC), radius = 12f, center = Offset(centerX, headY))
+    val handY = shoulderY - 22f + liftPhase * 15f
+    drawLine(Color.White, Offset(centerX - 8f, shoulderY), Offset(centerX - 32f, handY), strokeWidth = 8f, cap = StrokeCap.Round)
+    drawLine(Color.White, Offset(centerX + 8f, shoulderY), Offset(centerX + 32f, handY), strokeWidth = 8f, cap = StrokeCap.Round)
+    drawCircle(color = Color(0xFFFFCCBC), radius = 15f, center = Offset(centerX, headY))
 
     if (hasBarbell) {
-        drawLine(Color.LightGray, Offset(centerX - 48f, handY), Offset(centerX + 48f, handY), strokeWidth = 5f, cap = StrokeCap.Round)
-        drawCircle(color = accent, radius = 9f, center = Offset(centerX - 48f, handY))
-        drawCircle(color = accent, radius = 9f, center = Offset(centerX + 48f, handY))
+        drawLine(Color.LightGray, Offset(centerX - 62f, handY), Offset(centerX + 62f, handY), strokeWidth = 6f, cap = StrokeCap.Round)
+        drawCircle(color = accent, radius = 11f, center = Offset(centerX - 62f, handY))
+        drawCircle(color = accent, radius = 11f, center = Offset(centerX + 62f, handY))
     }
 }
 
@@ -334,11 +370,11 @@ private fun DrawScope.drawGymBro(
     bob: Float,
     accent: Color
 ) {
-    val headY = floorY - 86f + bob
-    val shoulderY = floorY - 68f + bob
-    val hipY = floorY - 36f
-    drawLine(Color.White, Offset(centerX - 9f, floorY), Offset(centerX - 4f, hipY), strokeWidth = 6f, cap = StrokeCap.Round)
-    drawLine(Color.White, Offset(centerX + 9f, floorY), Offset(centerX + 4f, hipY), strokeWidth = 6f, cap = StrokeCap.Round)
-    drawLine(accent, Offset(centerX, hipY), Offset(centerX, shoulderY), strokeWidth = 9f, cap = StrokeCap.Round)
-    drawCircle(color = Color(0xFFFFE0B2), radius = 11f, center = Offset(centerX, headY))
+    val headY = floorY - 108f + bob
+    val shoulderY = floorY - 84f + bob
+    val hipY = floorY - 44f
+    drawLine(Color.White, Offset(centerX - 11f, floorY), Offset(centerX - 5f, hipY), strokeWidth = 7f, cap = StrokeCap.Round)
+    drawLine(Color.White, Offset(centerX + 11f, floorY), Offset(centerX + 5f, hipY), strokeWidth = 7f, cap = StrokeCap.Round)
+    drawLine(accent, Offset(centerX, hipY), Offset(centerX, shoulderY), strokeWidth = 11f, cap = StrokeCap.Round)
+    drawCircle(color = Color(0xFFFFE0B2), radius = 13f, center = Offset(centerX, headY))
 }

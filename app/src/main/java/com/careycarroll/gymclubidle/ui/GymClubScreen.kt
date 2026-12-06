@@ -14,29 +14,42 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.careycarroll.gymclubidle.domain.BuyAmount
@@ -46,16 +59,40 @@ import com.careycarroll.gymclubidle.domain.GameState
 import com.careycarroll.gymclubidle.domain.ZoneId
 import kotlin.math.ceil
 
+private enum class MenuSheet(val label: String, val icon: ImageVector) {
+    UPGRADES("Upgrades", Icons.Default.Upgrade),
+    BROS("Bros", Icons.Default.Group),
+    MACHINES("Machines", Icons.Default.FitnessCenter),
+    BOOSTS("Boosts", Icons.Default.Bolt),
+    PRESTIGE("Prestige", Icons.Default.MilitaryTech),
+    STATS("Stats", Icons.Default.Assessment)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GymClubScreen(viewModel: GameViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val popups by viewModel.popups.collectAsStateWithLifecycle()
     val offlineSummary by viewModel.offlineSummary.collectAsStateWithLifecycle()
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Upgrades", "Bros", "Machines", "Boosts", "Prestige", "Stats")
+    var activeSheet by remember { mutableStateOf<MenuSheet?>(null) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    Scaffold { innerPadding ->
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                MenuSheet.entries.forEach { sheet ->
+                    NavigationBarItem(
+                        selected = activeSheet == sheet,
+                        onClick = { activeSheet = if (activeSheet == sheet) null else sheet },
+                        icon = { Icon(sheet.icon, contentDescription = sheet.label) },
+                        label = { Text(sheet.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        alwaysShowLabel = true
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -72,7 +109,7 @@ fun GymClubScreen(viewModel: GameViewModel) {
                 onTapStage = { xf, yf -> viewModel.tapActiveFloor(xf, yf) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.36f)
+                    .weight(1f)
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -85,50 +122,67 @@ fun GymClubScreen(viewModel: GameViewModel) {
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 4.dp) {
-                tabs.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = { Text(title, maxLines = 1) }
-                    )
-                }
-            }
+            QuickSkillStrip(
+                state = state,
+                onTriggerSkill = viewModel::triggerSkill
+            )
+        }
+    }
 
+    activeSheet?.let { sheet ->
+        ModalBottomSheet(
+            onDismissRequest = { activeSheet = null },
+            sheetState = sheetState
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.54f)
-                    .padding(top = 8.dp)
+                    .heightIn(min = 260.dp, max = 460.dp)
+                    .padding(horizontal = 16.dp)
             ) {
-                when (selectedTab) {
-                    0 -> UpgradesTab(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = sheet.label,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(onClick = { activeSheet = null }) {
+                        Text("Done")
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                when (sheet) {
+                    MenuSheet.UPGRADES -> UpgradesTab(
                         state = state,
                         onSelectBuyAmount = viewModel::setBuyAmount,
                         onUpgradeFloor = viewModel::upgradeFloor,
                         onBuyRunUpgrade = viewModel::buyRunUpgrade
                     )
-                    1 -> GymBrosTab(
+                    MenuSheet.BROS -> GymBrosTab(
                         state = state,
                         onRecruit = viewModel::recruitGymBro,
                         onStarUp = viewModel::starUpGymBro
                     )
-                    2 -> MachinesTab(
+                    MenuSheet.MACHINES -> MachinesTab(
                         state = state,
                         onAttackMachine = viewModel::attackMachine
                     )
-                    3 -> BoostsTab(
+                    MenuSheet.BOOSTS -> BoostsTab(
                         state = state,
                         onTriggerSkill = viewModel::triggerSkill,
                         onUseSupplement = viewModel::useSupplement
                     )
-                    4 -> PrestigeTab(
+                    MenuSheet.PRESTIGE -> PrestigeTab(
                         state = state,
                         onPrestige = viewModel::prestige,
                         onBuyPersistent = viewModel::buyPersistentUpgrade,
                         onPromoteWorld = viewModel::promoteWorld
                     )
-                    else -> StatsTab(state = state)
+                    MenuSheet.STATS -> StatsTab(state = state)
                 }
             }
         }
@@ -165,41 +219,73 @@ private fun ClubHudHeader(state: GameState) {
         tonalElevation = 3.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column {
+                Text(
+                    text = "$${state.cash.format()}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "$${totalRate.format()}/sec • ${state.clubTier.displayName}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "STR: ${state.strength} • Shards: ${state.trophyShards}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = "${activeDef.primaryZone.currencyName}: $primaryAmt$secondaryLine",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickSkillStrip(
+    state: GameState,
+    onTriggerSkill: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        GameConfig.skills.forEach { skill ->
+            val s = state.skills[skill.id]
+            val activeSec = s?.activeRemainingSec ?: 0.0
+            val cdSec = s?.cooldownRemainingSec ?: 0.0
+            val ready = activeSec <= 0.0 && cdSec <= 0.0
+            val shortName = when (skill.id) {
+                "pre_workout" -> "Surge"
+                "pr_hype" -> "PR Hype"
+                else -> "Drop Set"
+            }
+            val label = when {
+                activeSec > 0.0 -> "$shortName ${activeSec.toInt()}s"
+                cdSec > 0.0 -> "$shortName ${cdSec.toInt()}s"
+                else -> shortName
+            }
+            FilledTonalButton(
+                onClick = { onTriggerSkill(skill.id) },
+                enabled = ready,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
             ) {
-                Column {
-                    Text(
-                        text = "$${state.cash.format()}",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "$${totalRate.format()}/sec • ${state.clubTier.displayName}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "STR: ${state.strength} • Shards: ${state.trophyShards}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Text(
-                        text = "${activeDef.primaryZone.currencyName}: $primaryAmt$secondaryLine",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -265,7 +351,8 @@ private fun FloorSwitcherBar(
             ) {
                 Text(
                     text = "Unlock ${nextLocked.name} ($${nextLocked.unlockCost.format()})",
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         } else {
@@ -368,7 +455,7 @@ private fun UpgradesTab(
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 16.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item {
             Row(
@@ -476,7 +563,7 @@ private fun GymBrosTab(
 ) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 16.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         items(GameConfig.gymBros, key = { it.id }) { bro ->
             val zoneUnlocked = GameConfig.floors.any { it.zoneId == bro.zoneId && state.floors[it.id]?.unlocked == true }
@@ -535,7 +622,7 @@ private fun BoostsTab(
 ) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 16.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item {
             Text(
@@ -642,7 +729,7 @@ private fun PrestigeTab(
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 16.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item {
             Card(
@@ -765,7 +852,7 @@ private fun PrestigeTab(
 private fun StatsTab(state: GameState) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 16.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item {
             Card {
@@ -818,7 +905,7 @@ private fun MachinesTab(
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 16.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item {
             if (activeMachine != null) {
