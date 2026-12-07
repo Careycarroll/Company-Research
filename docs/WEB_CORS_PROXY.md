@@ -14,6 +14,8 @@ A **Cloudflare Worker** (free tier: 100,000 requests/day) takes ~2 minutes to de
 const ALLOWED_HOSTS = new Set([
   "news.google.com",
   "feeds.finance.yahoo.com",
+  "seekingalpha.com",
+  "www.economist.com",
   "www.sec.gov",
   "data.sec.gov",
 ]);

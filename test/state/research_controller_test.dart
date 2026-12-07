@@ -1,6 +1,7 @@
 import 'package:company_research/domain/models/company.dart';
 import 'package:company_research/domain/models/feed_item.dart';
 import 'package:company_research/domain/models/feed_source.dart';
+import 'package:company_research/domain/models/financial_snapshot.dart';
 import 'package:company_research/domain/models/research_tag.dart';
 import 'package:company_research/domain/repositories/feed_repository.dart';
 import 'package:company_research/domain/repositories/ticker_repository.dart';
@@ -57,6 +58,20 @@ class _FakeFeedRepository implements FeedRepository {
     ];
     return FeedFetchResult(items: items);
   }
+
+  @override
+  Future<FinancialSnapshot> fetchFinancialSnapshot(Company company) async {
+    return FinancialSnapshot(
+      ticker: company.ticker,
+      revenue: const FinancialMetric(
+        label: 'Revenue',
+        value: 391000000000,
+        unit: 'USD',
+        periodEnd: '2025-09-27',
+        form: '10-K',
+      ),
+    );
+  }
 }
 
 void main() {
@@ -77,11 +92,20 @@ void main() {
         expect(feedRepo.requestedSources.last, {
           FeedSource.googleNews,
           FeedSource.yahooFinance,
+          FeedSource.pressReleases,
+          FeedSource.seekingAlpha,
+          FeedSource.economist,
         });
 
         await controller.loadSecFilings();
         expect(controller.secLoaded, isTrue);
         expect(controller.filteredItems, hasLength(2));
+
+        await controller.loadFinancialSnapshot();
+        expect(
+          controller.financialSnapshot?.revenue?.formattedValue,
+          '\$391.00B',
+        );
 
         controller.toggleSource(FeedSource.secEdgar);
         expect(controller.filteredItems.map((e) => e.id).toList(), ['2']);

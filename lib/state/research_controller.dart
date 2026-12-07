@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../domain/models/company.dart';
 import '../domain/models/feed_item.dart';
 import '../domain/models/feed_source.dart';
+import '../domain/models/financial_snapshot.dart';
 import '../domain/models/research_tag.dart';
 import '../domain/repositories/feed_repository.dart';
 import '../domain/repositories/ticker_repository.dart';
@@ -21,6 +22,9 @@ class ResearchController extends ChangeNotifier {
   static const Set<FeedSource> _defaultSources = {
     FeedSource.googleNews,
     FeedSource.yahooFinance,
+    FeedSource.pressReleases,
+    FeedSource.seekingAlpha,
+    FeedSource.economist,
   };
 
   String _query = '';
@@ -32,6 +36,9 @@ class ResearchController extends ChangeNotifier {
   bool _isLoadingFeed = false;
   bool _secLoaded = false;
   bool _isLoadingSec = false;
+  FinancialSnapshot? _financialSnapshot;
+  bool _isLoadingSnapshot = false;
+  String? _snapshotError;
   Map<FeedSource, String> _sourceErrors = const {};
   String? _generalError;
 
@@ -51,6 +58,9 @@ class ResearchController extends ChangeNotifier {
   bool get isLoadingFeed => _isLoadingFeed;
   bool get secLoaded => _secLoaded;
   bool get isLoadingSec => _isLoadingSec;
+  FinancialSnapshot? get financialSnapshot => _financialSnapshot;
+  bool get isLoadingSnapshot => _isLoadingSnapshot;
+  String? get snapshotError => _snapshotError;
   Map<FeedSource, String> get sourceErrors => _sourceErrors;
   String? get generalError => _generalError;
 
@@ -142,6 +152,9 @@ class ResearchController extends ChangeNotifier {
     _selectedItem = null;
     _secLoaded = false;
     _isLoadingSec = false;
+    _financialSnapshot = null;
+    _isLoadingSnapshot = false;
+    _snapshotError = null;
     await refreshFeed();
   }
 
@@ -225,6 +238,34 @@ class ResearchController extends ChangeNotifier {
     }
   }
 
+  /// Fetches SEC EDGAR XBRL financial snapshot on demand.
+  Future<void> loadFinancialSnapshot() async {
+    final company = _selectedCompany;
+    if (company == null || _isLoadingSnapshot) return;
+
+    final epoch = _feedEpoch;
+    _isLoadingSnapshot = true;
+    _snapshotError = null;
+    notifyListeners();
+
+    try {
+      final snapshot = await _feedRepository.fetchFinancialSnapshot(company);
+      if (epoch != _feedEpoch) return;
+      _financialSnapshot = snapshot;
+      if (snapshot.isEmpty) {
+        _snapshotError = 'No US-GAAP XBRL metrics found for ${company.ticker}.';
+      }
+    } catch (error) {
+      if (epoch != _feedEpoch) return;
+      _snapshotError = 'Unable to load financial snapshot: $error';
+    } finally {
+      if (epoch == _feedEpoch) {
+        _isLoadingSnapshot = false;
+        notifyListeners();
+      }
+    }
+  }
+
   void toggleSource(FeedSource source) {
     final next = {..._selectedSources};
     if (!next.add(source)) {
@@ -265,6 +306,9 @@ class ResearchController extends ChangeNotifier {
     _isLoadingFeed = false;
     _secLoaded = false;
     _isLoadingSec = false;
+    _financialSnapshot = null;
+    _isLoadingSnapshot = false;
+    _snapshotError = null;
     _query = '';
     _searchResults = const [];
     notifyListeners();

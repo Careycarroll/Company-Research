@@ -11,8 +11,11 @@ class CompanyHeaderCard extends StatelessWidget {
     required this.isLoading,
     required this.secLoaded,
     required this.isLoadingSec,
+    required this.snapshotLoaded,
+    required this.isLoadingSnapshot,
     required this.onRefresh,
     required this.onLoadSecFilings,
+    required this.onLoadFinancialSnapshot,
   });
 
   final Company company;
@@ -20,8 +23,11 @@ class CompanyHeaderCard extends StatelessWidget {
   final bool isLoading;
   final bool secLoaded;
   final bool isLoadingSec;
+  final bool snapshotLoaded;
+  final bool isLoadingSnapshot;
   final VoidCallback onRefresh;
   final VoidCallback onLoadSecFilings;
+  final VoidCallback onLoadFinancialSnapshot;
 
   @override
   Widget build(BuildContext context) {
@@ -97,29 +103,49 @@ class CompanyHeaderCard extends StatelessWidget {
                 if (secLoaded)
                   OutlinedButton.icon(
                     onPressed: isLoadingSec ? null : onLoadSecFilings,
-                    icon: isLoadingSec
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.check_circle_outline, size: 18),
-                    label: const Text('SEC Filings Loaded (8-K/10-Q/10-K/4)'),
+                    icon: _loadingOrIcon(
+                      isLoadingSec,
+                      Icons.check_circle_outline,
+                    ),
+                    label: const Text('SEC Filings Loaded'),
                   )
                 else
                   FilledButton.tonalIcon(
                     onPressed: isLoadingSec ? null : onLoadSecFilings,
-                    icon: isLoadingSec
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.account_balance_outlined, size: 18),
+                    icon: _loadingOrIcon(
+                      isLoadingSec,
+                      Icons.account_balance_outlined,
+                    ),
                     label: Text(
                       isLoadingSec
                           ? 'Loading SEC Filings…'
                           : 'Load SEC Filings (8-K/10-Q/10-K/4)',
+                    ),
+                  ),
+                if (snapshotLoaded)
+                  OutlinedButton.icon(
+                    onPressed: isLoadingSnapshot
+                        ? null
+                        : onLoadFinancialSnapshot,
+                    icon: _loadingOrIcon(
+                      isLoadingSnapshot,
+                      Icons.check_circle_outline,
+                    ),
+                    label: const Text('Financials Loaded'),
+                  )
+                else
+                  FilledButton.tonalIcon(
+                    onPressed: isLoadingSnapshot
+                        ? null
+                        : onLoadFinancialSnapshot,
+                    icon: _loadingOrIcon(
+                      isLoadingSnapshot,
+                      Icons.analytics_outlined,
+                    ),
+                    label: Text(
+                      isLoadingSnapshot
+                          ? 'Loading Financials…'
+                          : 'Load Financial Snapshot',
                     ),
                   ),
               ],
@@ -128,5 +154,16 @@ class CompanyHeaderCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  static Widget _loadingOrIcon(bool loading, IconData icon) {
+    if (loading) {
+      return const SizedBox(
+        width: 14,
+        height: 14,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+    return Icon(icon, size: 18);
   }
 }

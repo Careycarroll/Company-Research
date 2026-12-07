@@ -19,6 +19,10 @@ abstract final class ResearchTagger {
     r'\b(upgrade|upgrades|downgrade|downgrades|price\s+target|analyst|rating|overweight|underweight)\b',
     caseSensitive: false,
   );
+  static final RegExp _macroRegex = RegExp(
+    r'\b(fed|federal\s+reserve|inflation|gdp|tariffs|interest\s+rates|central\s+bank|economy|macro)\b',
+    caseSensitive: false,
+  );
 
   /// Computes tags for an item given its [source], [title], and optional [summary].
   static Set<ResearchTag> tag({
@@ -30,6 +34,10 @@ abstract final class ResearchTagger {
 
     if (source == FeedSource.secEdgar) {
       tags.add(ResearchTag.secFiling);
+    } else if (source == FeedSource.pressReleases) {
+      tags.add(ResearchTag.pressRelease);
+    } else if (source == FeedSource.economist) {
+      tags.add(ResearchTag.macro);
     }
 
     final text = '$title $summary';
@@ -44,6 +52,9 @@ abstract final class ResearchTagger {
     }
     if (_analystRegex.hasMatch(text)) {
       tags.add(ResearchTag.analyst);
+    }
+    if (_macroRegex.hasMatch(text)) {
+      tags.add(ResearchTag.macro);
     }
 
     if (tags.isEmpty) {

@@ -132,6 +132,18 @@ class _SourceBadge extends StatelessWidget {
         colorScheme.primaryContainer,
         colorScheme.onPrimaryContainer,
       ),
+      FeedSource.pressReleases => (
+        colorScheme.secondaryContainer,
+        colorScheme.onSecondaryContainer,
+      ),
+      FeedSource.seekingAlpha => (
+        colorScheme.primaryContainer.withValues(alpha: 0.7),
+        colorScheme.onPrimaryContainer,
+      ),
+      FeedSource.economist => (
+        colorScheme.errorContainer,
+        colorScheme.onErrorContainer,
+      ),
       FeedSource.googleNews => (
         colorScheme.surfaceContainerHighest,
         colorScheme.onSurfaceVariant,

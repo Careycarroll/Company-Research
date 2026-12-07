@@ -1,6 +1,7 @@
 import 'package:company_research/domain/models/company.dart';
 import 'package:company_research/domain/models/feed_item.dart';
 import 'package:company_research/domain/models/feed_source.dart';
+import 'package:company_research/domain/models/financial_snapshot.dart';
 import 'package:company_research/domain/models/research_tag.dart';
 import 'package:company_research/domain/repositories/feed_repository.dart';
 import 'package:company_research/domain/repositories/ticker_repository.dart';
@@ -49,6 +50,20 @@ class _StubFeedRepository implements FeedRepository {
       ],
     );
   }
+
+  @override
+  Future<FinancialSnapshot> fetchFinancialSnapshot(Company company) async {
+    return FinancialSnapshot(
+      ticker: company.ticker,
+      revenue: const FinancialMetric(
+        label: 'Revenue',
+        value: 391000000000,
+        unit: 'USD',
+        periodEnd: '2025-09-27',
+        form: '10-K',
+      ),
+    );
+  }
 }
 
 void main() {
@@ -79,6 +94,12 @@ void main() {
 
       expect(find.text('10-Q — Quarterly report'), findsOneWidget);
       expect(find.text('CIK 0000320193 • 2 items'), findsOneWidget);
+
+      await tester.tap(find.text('Load Financial Snapshot'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('SEC XBRL Financial Snapshot'), findsOneWidget);
+      expect(find.text('\$391.00B'), findsOneWidget);
     },
   );
 }

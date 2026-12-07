@@ -10,6 +10,7 @@ import '../../state/research_controller.dart';
 import '../widgets/company_header_card.dart';
 import '../widgets/company_search_bar.dart';
 import '../widgets/feed_item_card.dart';
+import '../widgets/financial_snapshot_card.dart';
 import '../widgets/tag_filter_bar.dart';
 
 /// Adaptive Material 3 home screen for company search and live research feeds.
@@ -119,10 +120,31 @@ class ResearchHomeScreen extends StatelessWidget {
             isLoading: controller.isLoadingFeed,
             secLoaded: controller.secLoaded,
             isLoadingSec: controller.isLoadingSec,
+            snapshotLoaded:
+                controller.financialSnapshot != null &&
+                !controller.financialSnapshot!.isEmpty,
+            isLoadingSnapshot: controller.isLoadingSnapshot,
             onRefresh: controller.refreshFeed,
             onLoadSecFilings: controller.loadSecFilings,
+            onLoadFinancialSnapshot: controller.loadFinancialSnapshot,
           ),
         ),
+        if (controller.financialSnapshot != null &&
+            !controller.financialSnapshot!.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: FinancialSnapshotCard(
+              snapshot: controller.financialSnapshot!,
+            ),
+          ),
+        if (controller.snapshotError != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: _ErrorBanner(
+              message: controller.snapshotError!,
+              isCors: false,
+            ),
+          ),
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

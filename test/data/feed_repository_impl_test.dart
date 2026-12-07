@@ -42,7 +42,14 @@ void main() {
       );
 
       final repo = FeedRepositoryImpl.fromHttpClient(client);
-      final result = await repo.fetchCompanyFeed(apple);
+      final result = await repo.fetchCompanyFeed(
+        apple,
+        sources: const {
+          FeedSource.googleNews,
+          FeedSource.yahooFinance,
+          FeedSource.secEdgar,
+        },
+      );
 
       expect(result.items, hasLength(1));
       expect(result.items.first.allSources, {

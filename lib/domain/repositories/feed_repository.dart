@@ -1,6 +1,7 @@
 import '../models/company.dart';
 import '../models/feed_item.dart';
 import '../models/feed_source.dart';
+import '../models/financial_snapshot.dart';
 
 /// Result of fetching a company's research feed across one or more sources.
 class FeedFetchResult {
@@ -20,4 +21,7 @@ abstract interface class FeedRepository {
     Company company, {
     Set<FeedSource>? sources,
   });
+
+  /// Fetches an on-demand SEC EDGAR XBRL [FinancialSnapshot] for [company].
+  Future<FinancialSnapshot> fetchFinancialSnapshot(Company company);
 }
