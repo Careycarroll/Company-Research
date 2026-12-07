@@ -12,7 +12,7 @@ void main() {
   final httpClient = DefaultAppHttpClient();
   final tickerRepository = TickerRepositoryImpl(
     SecEdgarTickerSource(httpClient),
-  );
+  )..warmUp();
   final feedRepository = FeedRepositoryImpl.fromHttpClient(httpClient);
   final controller = ResearchController(
     tickerRepository: tickerRepository,

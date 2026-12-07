@@ -67,6 +67,7 @@ class _CompanySearchBarState extends State<CompanySearchBar> {
         TextField(
           controller: _textController,
           focusNode: _focusNode,
+          stylusHandwritingEnabled: false,
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             hintText: 'Search ticker or company (e.g. AAPL or Apple)',

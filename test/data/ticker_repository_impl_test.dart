@@ -25,6 +25,11 @@ void main() {
 
         final repo = TickerRepositoryImpl(SecEdgarTickerSource(client));
 
+        // Resolve exact awaits full SEC load for unbundled tickers like APLD.
+        final apld = await repo.resolveExact('APLD');
+        expect(apld?.name, 'Applied Digital Corp');
+
+        // Subsequent search uses the warmed cache and ranks prefix before substring.
         final results = await repo.search('apl');
         expect(results.map((c) => c.ticker).toList(), ['APLD', 'AAPL']);
 
@@ -34,6 +39,21 @@ void main() {
         expect(calls, 1);
       },
     );
+
+    test('returns bundled fallback results immediately without blocking on network', () async {
+      final client = DefaultAppHttpClient(
+        isWeb: false,
+        client: MockClient((_) async {
+          await Future<void>.delayed(const Duration(seconds: 5));
+          return http.Response('{}', 200);
+        }),
+      );
+
+      final repo = TickerRepositoryImpl(SecEdgarTickerSource(client));
+      final matches = await repo.search('NVIDIA');
+
+      expect(matches.first.ticker, 'NVDA');
+    });
 
     test('falls back to bundledTickers when remote fetch fails', () async {
       final client = DefaultAppHttpClient(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../domain/models/company.dart';
 import '../../domain/repositories/ticker_repository.dart';
 import '../sources/bundled_tickers.dart';
@@ -23,14 +25,23 @@ class TickerRepositoryImpl implements TickerRepository {
 
   bool get isUsingFallback => _cachedCompanies == null;
 
-  Future<List<Company>> _getCompanies() async {
-    final now = _clock();
+  bool get _hasFreshCache {
     final cached = _cachedCompanies;
     final loadedAt = _loadedAt;
-    if (cached != null &&
+    return cached != null &&
         loadedAt != null &&
-        now.difference(loadedAt) < _cacheTtl) {
-      return cached;
+        _clock().difference(loadedAt) < _cacheTtl;
+  }
+
+  /// Triggers a non-blocking background refresh of the SEC ticker directory.
+  void warmUp() {
+    if (_hasFreshCache || _inFlightLoad != null) return;
+    unawaited(_ensureLoaded());
+  }
+
+  Future<List<Company>> _ensureLoaded() async {
+    if (_hasFreshCache) {
+      return _cachedCompanies!;
     }
 
     if (_inFlightLoad != null) {
@@ -65,7 +76,9 @@ class TickerRepositoryImpl implements TickerRepository {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return const [];
 
-    final companies = await _getCompanies();
+    // Kick off remote refresh in the background so typing stays instantaneous.
+    warmUp();
+    final companies = _cachedCompanies ?? _fallbackTickers;
     final upper = trimmed.toUpperCase();
     final lower = trimmed.toLowerCase();
 
@@ -98,10 +111,27 @@ class TickerRepositoryImpl implements TickerRepository {
     final trimmed = tickerOrName.trim();
     if (trimmed.isEmpty) return null;
 
-    final companies = await _getCompanies();
     final upper = trimmed.toUpperCase();
     final lower = trimmed.toLowerCase();
 
+    // Check already-available companies first for instant resolution.
+    final quickMatch = _findExact(
+      _cachedCompanies ?? _fallbackTickers,
+      upper: upper,
+      lower: lower,
+    );
+    if (quickMatch != null) return quickMatch;
+
+    // Otherwise await the full SEC directory for less-common tickers.
+    final allCompanies = await _ensureLoaded();
+    return _findExact(allCompanies, upper: upper, lower: lower);
+  }
+
+  static Company? _findExact(
+    List<Company> companies, {
+    required String upper,
+    required String lower,
+  }) {
     for (final company in companies) {
       if (company.ticker == upper) return company;
     }
