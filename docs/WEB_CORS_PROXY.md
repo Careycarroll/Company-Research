@@ -49,7 +49,7 @@ export default {
 
     const upstream = await fetch(target.toString(), {
       headers: {
-        "User-Agent": "CompanyResearch/1.0 (https://github.com/Careycarroll/Company-Research)",
+        "User-Agent": "CompanyResearch research@careycarroll.com",
         "Accept": "application/xml, application/rss+xml, application/atom+xml, application/json, */*",
       },
     });
