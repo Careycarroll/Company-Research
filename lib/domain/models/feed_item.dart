@@ -27,6 +27,38 @@ class FeedItem {
 
   Set<FeedSource> get allSources => {source, ...secondarySources};
 
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'summary': summary,
+    'url': url,
+    'publishedAt': publishedAt.toUtc().toIso8601String(),
+    'source': source.name,
+    'tags': tags.map((t) => t.name).toList(growable: false),
+    'secondarySources': secondarySources
+        .map((s) => s.name)
+        .toList(growable: false),
+  };
+
+  factory FeedItem.fromJson(Map<String, dynamic> json) {
+    final source = FeedSource.values.byName(json['source'] as String);
+    final rawTags = json['tags'] as List<dynamic>? ?? const [];
+    final rawSecondary = json['secondarySources'] as List<dynamic>? ?? const [];
+
+    return FeedItem(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      summary: json['summary'] as String? ?? '',
+      url: json['url'] as String? ?? '',
+      publishedAt: DateTime.parse(json['publishedAt'] as String).toUtc(),
+      source: source,
+      tags: rawTags.map((t) => ResearchTag.values.byName(t as String)).toSet(),
+      secondarySources: rawSecondary
+          .map((s) => FeedSource.values.byName(s as String))
+          .toSet(),
+    );
+  }
+
   FeedItem copyWith({
     String? id,
     String? title,

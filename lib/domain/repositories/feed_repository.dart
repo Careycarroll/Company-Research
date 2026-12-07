@@ -20,8 +20,12 @@ abstract interface class FeedRepository {
   Future<FeedFetchResult> fetchCompanyFeed(
     Company company, {
     Set<FeedSource>? sources,
+    bool forceRefresh = false,
   });
 
   /// Fetches an on-demand SEC EDGAR XBRL [FinancialSnapshot] for [company].
-  Future<FinancialSnapshot> fetchFinancialSnapshot(Company company);
+  Future<FinancialSnapshot> fetchFinancialSnapshot(
+    Company company, {
+    bool forceRefresh = false,
+  });
 }

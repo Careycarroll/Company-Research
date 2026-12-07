@@ -1,4 +1,5 @@
 import 'package:company_research/core/http/app_http_client.dart';
+import 'package:company_research/data/cache/research_cache.dart';
 import 'package:company_research/data/repositories/feed_repository_impl.dart';
 import 'package:company_research/domain/models/company.dart';
 import 'package:company_research/domain/models/feed_source.dart';
@@ -62,5 +63,101 @@ void main() {
       );
       expect(result.sourceErrors.keys, [FeedSource.secEdgar]);
     });
+
+    test(
+      'serves cached feed within TTL and bypasses cache on forceRefresh',
+      () async {
+        var networkCalls = 0;
+        final client = DefaultAppHttpClient(
+          isWeb: false,
+          client: MockClient((_) async {
+            networkCalls++;
+            return http.Response('''
+<rss version="2.0"><channel>
+  <item>
+    <title>Apple headline #$networkCalls</title>
+    <link>https://example.com/apple-$networkCalls</link>
+    <pubDate>Sun, 06 Dec 2026 12:00:00 GMT</pubDate>
+  </item>
+</channel></rss>''', 200);
+          }),
+        );
+
+        final repo = FeedRepositoryImpl.fromHttpClient(
+          client,
+          cache: InMemoryResearchCache(),
+        );
+
+        final first = await repo.fetchCompanyFeed(
+          apple,
+          sources: const {FeedSource.yahooFinance},
+        );
+        expect(first.items.first.title, 'Apple headline #1');
+        expect(networkCalls, 1);
+
+        final second = await repo.fetchCompanyFeed(
+          apple,
+          sources: const {FeedSource.yahooFinance},
+        );
+        expect(second.items.first.title, 'Apple headline #1');
+        expect(networkCalls, 1);
+
+        final forced = await repo.fetchCompanyFeed(
+          apple,
+          sources: const {FeedSource.yahooFinance},
+          forceRefresh: true,
+        );
+        expect(forced.items.first.title, 'Apple headline #2');
+        expect(networkCalls, 2);
+      },
+    );
+
+    test(
+      'serves cached feed within TTL and bypasses cache on forceRefresh',
+      () async {
+        var networkCalls = 0;
+        final client = DefaultAppHttpClient(
+          isWeb: false,
+          client: MockClient((_) async {
+            networkCalls++;
+            return http.Response('''
+<rss version="2.0"><channel>
+  <item>
+    <title>Apple headline #$networkCalls</title>
+    <link>https://example.com/apple-$networkCalls</link>
+    <pubDate>Sun, 06 Dec 2026 12:00:00 GMT</pubDate>
+  </item>
+</channel></rss>''', 200);
+          }),
+        );
+
+        final repo = FeedRepositoryImpl.fromHttpClient(
+          client,
+          cache: InMemoryResearchCache(),
+        );
+
+        final first = await repo.fetchCompanyFeed(
+          apple,
+          sources: const {FeedSource.yahooFinance},
+        );
+        expect(first.items.first.title, 'Apple headline #1');
+        expect(networkCalls, 1);
+
+        final second = await repo.fetchCompanyFeed(
+          apple,
+          sources: const {FeedSource.yahooFinance},
+        );
+        expect(second.items.first.title, 'Apple headline #1');
+        expect(networkCalls, 1);
+
+        final forced = await repo.fetchCompanyFeed(
+          apple,
+          sources: const {FeedSource.yahooFinance},
+          forceRefresh: true,
+        );
+        expect(forced.items.first.title, 'Apple headline #2');
+        expect(networkCalls, 2);
+      },
+    );
   });
 }

@@ -1,3 +1,4 @@
+import 'package:company_research/data/cache/cache_settings.dart';
 import 'package:company_research/domain/models/company.dart';
 import 'package:company_research/domain/models/feed_item.dart';
 import 'package:company_research/domain/models/feed_source.dart';
@@ -23,6 +24,7 @@ class _StubFeedRepository implements FeedRepository {
   Future<FeedFetchResult> fetchCompanyFeed(
     Company company, {
     Set<FeedSource>? sources,
+    bool forceRefresh = false,
   }) async {
     final active = sources ?? FeedSource.values.toSet();
     return FeedFetchResult(
@@ -52,7 +54,10 @@ class _StubFeedRepository implements FeedRepository {
   }
 
   @override
-  Future<FinancialSnapshot> fetchFinancialSnapshot(Company company) async {
+  Future<FinancialSnapshot> fetchFinancialSnapshot(
+    Company company, {
+    bool forceRefresh = false,
+  }) async {
     return FinancialSnapshot(
       ticker: company.ticker,
       revenue: const FinancialMetric(
@@ -102,4 +107,28 @@ void main() {
       expect(find.text('\$391.00B'), findsOneWidget);
     },
   );
+
+  testWidgets('settings button opens cache retention screen', (tester) async {
+    final controller = ResearchController(
+      tickerRepository: _StubTickerRepository(),
+      feedRepository: _StubFeedRepository(),
+    );
+    final cacheSettings = CacheSettings();
+
+    await tester.pumpWidget(
+      CompanyResearchApp(
+        controller: controller,
+        cacheSettings: cacheSettings,
+        onClearCache: () async {},
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cache Retention'), findsOneWidget);
+    expect(find.text('News & SEC Filings Feed'), findsOneWidget);
+    expect(find.text('SEC Financial Snapshot'), findsOneWidget);
+    expect(find.text('SEC Ticker Directory'), findsOneWidget);
+  });
 }

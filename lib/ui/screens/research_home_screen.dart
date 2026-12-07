@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../data/cache/cache_settings.dart';
 import '../../data/sources/bundled_tickers.dart';
 import '../../domain/models/company.dart';
 import '../../domain/models/feed_item.dart';
@@ -12,16 +13,21 @@ import '../widgets/company_search_bar.dart';
 import '../widgets/feed_item_card.dart';
 import '../widgets/financial_snapshot_card.dart';
 import '../widgets/tag_filter_bar.dart';
+import 'settings_screen.dart';
 
 /// Adaptive Material 3 home screen for company search and live research feeds.
 class ResearchHomeScreen extends StatelessWidget {
   const ResearchHomeScreen({
     super.key,
     required this.controller,
+    this.cacheSettings,
+    this.onClearCache,
     this.onOpenUrl,
   });
 
   final ResearchController controller;
+  final CacheSettings? cacheSettings;
+  final Future<void> Function()? onClearCache;
   final Future<bool> Function(Uri uri)? onOpenUrl;
 
   static const double _wideBreakpoint = 720;
@@ -43,6 +49,21 @@ class ResearchHomeScreen extends StatelessWidget {
                   tooltip: 'Back to quick picks',
                   icon: const Icon(Icons.home_outlined),
                   onPressed: controller.clearSelection,
+                ),
+              if (cacheSettings != null)
+                IconButton(
+                  tooltip: 'Settings',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SettingsScreen(
+                          cacheSettings: cacheSettings!,
+                          onClearCache: onClearCache,
+                        ),
+                      ),
+                    );
+                  },
                 ),
             ],
           ),
@@ -124,9 +145,12 @@ class ResearchHomeScreen extends StatelessWidget {
                 controller.financialSnapshot != null &&
                 !controller.financialSnapshot!.isEmpty,
             isLoadingSnapshot: controller.isLoadingSnapshot,
-            onRefresh: controller.refreshFeed,
-            onLoadSecFilings: controller.loadSecFilings,
-            onLoadFinancialSnapshot: controller.loadFinancialSnapshot,
+            onRefresh: () => controller.refreshFeed(forceRefresh: true),
+            onLoadSecFilings: () =>
+                controller.loadSecFilings(forceRefresh: controller.secLoaded),
+            onLoadFinancialSnapshot: () => controller.loadFinancialSnapshot(
+              forceRefresh: controller.financialSnapshot != null,
+            ),
           ),
         ),
         if (controller.financialSnapshot != null &&
@@ -269,7 +293,7 @@ class ResearchHomeScreen extends StatelessWidget {
     }
 
     return RefreshIndicator(
-      onRefresh: controller.refreshFeed,
+      onRefresh: () => controller.refreshFeed(forceRefresh: true),
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         itemCount: items.length,

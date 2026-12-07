@@ -31,6 +31,7 @@ class _FakeFeedRepository implements FeedRepository {
   Future<FeedFetchResult> fetchCompanyFeed(
     Company company, {
     Set<FeedSource>? sources,
+    bool forceRefresh = false,
   }) async {
     requestedSources.add(sources);
     final active = sources ?? FeedSource.values.toSet();
@@ -60,7 +61,10 @@ class _FakeFeedRepository implements FeedRepository {
   }
 
   @override
-  Future<FinancialSnapshot> fetchFinancialSnapshot(Company company) async {
+  Future<FinancialSnapshot> fetchFinancialSnapshot(
+    Company company, {
+    bool forceRefresh = false,
+  }) async {
     return FinancialSnapshot(
       ticker: company.ticker,
       revenue: const FinancialMetric(

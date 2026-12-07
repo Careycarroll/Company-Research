@@ -159,7 +159,7 @@ class ResearchController extends ChangeNotifier {
   }
 
   /// Reloads feeds for [selectedCompany] (includes SEC EDGAR only if already loaded).
-  Future<void> refreshFeed() async {
+  Future<void> refreshFeed({bool forceRefresh = false}) async {
     final company = _selectedCompany;
     if (company == null) return;
 
@@ -175,6 +175,7 @@ class ResearchController extends ChangeNotifier {
       final result = await _feedRepository.fetchCompanyFeed(
         company,
         sources: sources,
+        forceRefresh: forceRefresh,
       );
       if (epoch != _feedEpoch) return;
 
@@ -195,7 +196,7 @@ class ResearchController extends ChangeNotifier {
   }
 
   /// Fetches SEC EDGAR filings on demand and merges them into the feed.
-  Future<void> loadSecFilings() async {
+  Future<void> loadSecFilings({bool forceRefresh = false}) async {
     final company = _selectedCompany;
     if (company == null || _isLoadingSec) return;
 
@@ -207,6 +208,7 @@ class ResearchController extends ChangeNotifier {
       final result = await _feedRepository.fetchCompanyFeed(
         company,
         sources: const {FeedSource.secEdgar},
+        forceRefresh: forceRefresh,
       );
       if (epoch != _feedEpoch) return;
 
@@ -239,7 +241,7 @@ class ResearchController extends ChangeNotifier {
   }
 
   /// Fetches SEC EDGAR XBRL financial snapshot on demand.
-  Future<void> loadFinancialSnapshot() async {
+  Future<void> loadFinancialSnapshot({bool forceRefresh = false}) async {
     final company = _selectedCompany;
     if (company == null || _isLoadingSnapshot) return;
 
@@ -249,7 +251,10 @@ class ResearchController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final snapshot = await _feedRepository.fetchFinancialSnapshot(company);
+      final snapshot = await _feedRepository.fetchFinancialSnapshot(
+        company,
+        forceRefresh: forceRefresh,
+      );
       if (epoch != _feedEpoch) return;
       _financialSnapshot = snapshot;
       if (snapshot.isEmpty) {

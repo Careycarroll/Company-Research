@@ -2,21 +2,25 @@ import 'dart:async';
 
 import '../../domain/models/company.dart';
 import '../../domain/repositories/ticker_repository.dart';
+import '../cache/research_cache.dart';
 import '../sources/bundled_tickers.dart';
 import '../sources/sec_edgar_ticker_source.dart';
 
-/// In-memory cached [TickerRepository] backed by SEC EDGAR and [bundledTickers].
+/// Cached [TickerRepository] backed by SEC EDGAR, persistent storage, and [bundledTickers].
 class TickerRepositoryImpl implements TickerRepository {
   TickerRepositoryImpl(
     this._source, {
+    this._cache,
     this._fallbackTickers = bundledTickers,
-    this._cacheTtl = const Duration(hours: 12),
+    Duration Function()? cacheTtlProvider,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _cacheTtlProvider = cacheTtlProvider ?? (() => const Duration(days: 7)),
+       _clock = clock ?? DateTime.now;
 
   final SecEdgarTickerSource _source;
+  final ResearchCache? _cache;
   final List<Company> _fallbackTickers;
-  final Duration _cacheTtl;
+  final Duration Function() _cacheTtlProvider;
   final DateTime Function() _clock;
 
   List<Company>? _cachedCompanies;
@@ -30,7 +34,7 @@ class TickerRepositoryImpl implements TickerRepository {
     final loadedAt = _loadedAt;
     return cached != null &&
         loadedAt != null &&
-        _clock().difference(loadedAt) < _cacheTtl;
+        _clock().difference(loadedAt) < _cacheTtlProvider();
   }
 
   /// Triggers a non-blocking background refresh of the SEC ticker directory.
@@ -58,11 +62,21 @@ class TickerRepositoryImpl implements TickerRepository {
   }
 
   Future<List<Company>> _loadRemoteWithFallback() async {
+    if (_cache != null) {
+      final persisted = await _cache.readTickers(_cacheTtlProvider());
+      if (persisted != null && persisted.isNotEmpty) {
+        _cachedCompanies = persisted;
+        _loadedAt = _clock();
+        return persisted;
+      }
+    }
+
     try {
       final remote = await _source.fetchAll();
       if (remote.isNotEmpty) {
         _cachedCompanies = remote;
         _loadedAt = _clock();
+        await _cache?.writeTickers(remote);
         return remote;
       }
     } catch (_) {

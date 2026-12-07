@@ -22,6 +22,24 @@ class FinancialMetric {
     return _formatCompactUsd(value);
   }
 
+  Map<String, dynamic> toJson() => {
+    'label': label,
+    'value': value,
+    'unit': unit,
+    'periodEnd': periodEnd,
+    'form': form,
+  };
+
+  factory FinancialMetric.fromJson(Map<String, dynamic> json) {
+    return FinancialMetric(
+      label: json['label'] as String,
+      value: (json['value'] as num).toDouble(),
+      unit: json['unit'] as String,
+      periodEnd: json['periodEnd'] as String,
+      form: json['form'] as String,
+    );
+  }
+
   static String _formatCompactUsd(double amount) {
     final sign = amount < 0 ? '-' : '';
     final abs = amount.abs();
@@ -60,4 +78,33 @@ class FinancialSnapshot {
   ];
 
   bool get isEmpty => availableMetrics.isEmpty;
+
+  Map<String, dynamic> toJson() => {
+    'ticker': ticker,
+    if (revenue != null) 'revenue': revenue!.toJson(),
+    if (netIncome != null) 'netIncome': netIncome!.toJson(),
+    if (epsDiluted != null) 'epsDiluted': epsDiluted!.toJson(),
+    if (cashAndEquivalents != null)
+      'cashAndEquivalents': cashAndEquivalents!.toJson(),
+    if (totalDebt != null) 'totalDebt': totalDebt!.toJson(),
+  };
+
+  factory FinancialSnapshot.fromJson(Map<String, dynamic> json) {
+    FinancialMetric? parseMetric(String key) {
+      final raw = json[key];
+      if (raw is Map<String, dynamic>) {
+        return FinancialMetric.fromJson(raw);
+      }
+      return null;
+    }
+
+    return FinancialSnapshot(
+      ticker: json['ticker'] as String,
+      revenue: parseMetric('revenue'),
+      netIncome: parseMetric('netIncome'),
+      epsDiluted: parseMetric('epsDiluted'),
+      cashAndEquivalents: parseMetric('cashAndEquivalents'),
+      totalDebt: parseMetric('totalDebt'),
+    );
+  }
 }
