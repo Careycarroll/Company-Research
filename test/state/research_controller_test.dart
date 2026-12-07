@@ -24,13 +24,17 @@ class _FakeTickerRepository implements TickerRepository {
 }
 
 class _FakeFeedRepository implements FeedRepository {
+  final List<Set<FeedSource>?> requestedSources = [];
+
   @override
   Future<FeedFetchResult> fetchCompanyFeed(
     Company company, {
     Set<FeedSource>? sources,
   }) async {
-    return FeedFetchResult(
-      items: [
+    requestedSources.add(sources);
+    final active = sources ?? FeedSource.values.toSet();
+    final items = <FeedItem>[
+      if (active.contains(FeedSource.yahooFinance))
         FeedItem(
           id: '1',
           title: 'Apple Q4 Earnings',
@@ -40,32 +44,43 @@ class _FakeFeedRepository implements FeedRepository {
           source: FeedSource.yahooFinance,
           tags: const {ResearchTag.earnings},
         ),
+      if (active.contains(FeedSource.secEdgar))
         FeedItem(
           id: '2',
-          title: 'Form 8-K',
+          title: '8-K — Current report',
           summary: 'SEC filing',
           url: 'https://www.sec.gov/8k',
           publishedAt: DateTime.utc(2026, 12, 5, 12),
           source: FeedSource.secEdgar,
           tags: const {ResearchTag.secFiling},
         ),
-      ],
-    );
+    ];
+    return FeedFetchResult(items: items);
   }
 }
 
 void main() {
   group('ResearchController', () {
     test(
-      'resolves company, loads feed, and filters by source and tag',
+      'loads news by default, loads SEC on demand, and filters by source/tag',
       () async {
+        final feedRepo = _FakeFeedRepository();
         final controller = ResearchController(
           tickerRepository: _FakeTickerRepository(),
-          feedRepository: _FakeFeedRepository(),
+          feedRepository: feedRepo,
         );
 
         await controller.submitQuery('AAPL');
         expect(controller.selectedCompany?.ticker, 'AAPL');
+        expect(controller.secLoaded, isFalse);
+        expect(controller.filteredItems.map((e) => e.id).toList(), ['1']);
+        expect(feedRepo.requestedSources.last, {
+          FeedSource.googleNews,
+          FeedSource.yahooFinance,
+        });
+
+        await controller.loadSecFilings();
+        expect(controller.secLoaded, isTrue);
         expect(controller.filteredItems, hasLength(2));
 
         controller.toggleSource(FeedSource.secEdgar);

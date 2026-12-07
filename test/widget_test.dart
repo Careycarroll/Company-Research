@@ -23,41 +23,62 @@ class _StubFeedRepository implements FeedRepository {
     Company company, {
     Set<FeedSource>? sources,
   }) async {
+    final active = sources ?? FeedSource.values.toSet();
     return FeedFetchResult(
       items: [
-        FeedItem(
-          id: 'aapl-1',
-          title: 'Apple unveils next-gen M-series silicon',
-          summary: 'New hardware lineup announced.',
-          url: 'https://example.com/aapl-1',
-          publishedAt: DateTime.utc(2026, 12, 6, 12),
-          source: FeedSource.googleNews,
-          tags: const {ResearchTag.news},
-        ),
+        if (active.contains(FeedSource.googleNews))
+          FeedItem(
+            id: 'aapl-1',
+            title: 'Apple unveils next-gen M-series silicon',
+            summary: 'New hardware lineup announced.',
+            url: 'https://example.com/aapl-1',
+            publishedAt: DateTime.utc(2026, 12, 6, 12),
+            source: FeedSource.googleNews,
+            tags: const {ResearchTag.news},
+          ),
+        if (active.contains(FeedSource.secEdgar))
+          FeedItem(
+            id: 'aapl-sec-1',
+            title: '10-Q — Quarterly report',
+            summary: 'Filed 2026-11-01',
+            url: 'https://www.sec.gov/Archives/edgar/data/320193/10q.htm',
+            publishedAt: DateTime.utc(2026, 11, 1, 20),
+            source: FeedSource.secEdgar,
+            tags: const {ResearchTag.secFiling},
+          ),
       ],
     );
   }
 }
 
 void main() {
-  testWidgets('quick-pick company chip loads research feed', (tester) async {
-    final controller = ResearchController(
-      tickerRepository: _StubTickerRepository(),
-      feedRepository: _StubFeedRepository(),
-    );
+  testWidgets(
+    'quick-pick loads news and Load SEC Filings button loads SEC on demand',
+    (tester) async {
+      final controller = ResearchController(
+        tickerRepository: _StubTickerRepository(),
+        feedRepository: _StubFeedRepository(),
+      );
 
-    await tester.pumpWidget(CompanyResearchApp(controller: controller));
+      await tester.pumpWidget(CompanyResearchApp(controller: controller));
 
-    expect(find.text('Search any public company'), findsOneWidget);
-    expect(find.text('AAPL • Apple Inc.'), findsOneWidget);
+      expect(find.text('Search any public company'), findsOneWidget);
+      expect(find.text('AAPL • Apple Inc.'), findsOneWidget);
 
-    await tester.tap(find.text('AAPL • Apple Inc.'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('AAPL • Apple Inc.'));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text('Apple unveils next-gen M-series silicon'),
-      findsOneWidget,
-    );
-    expect(find.text('CIK 0000320193 • 1 items'), findsOneWidget);
-  });
+      expect(
+        find.text('Apple unveils next-gen M-series silicon'),
+        findsOneWidget,
+      );
+      expect(find.text('10-Q — Quarterly report'), findsNothing);
+
+      await tester.tap(find.text('Load SEC Filings (8-K/10-Q/10-K/4)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('10-Q — Quarterly report'), findsOneWidget);
+      expect(find.text('CIK 0000320193 • 2 items'), findsOneWidget);
+    },
+  );
 }

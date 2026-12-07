@@ -6,6 +6,7 @@ import '../domain/models/feed_source.dart';
 import '../domain/models/research_tag.dart';
 import '../domain/repositories/feed_repository.dart';
 import '../domain/repositories/ticker_repository.dart';
+import '../domain/services/deduplicator.dart';
 
 /// Coordinates company search, ticker resolution, feed loading, and filters.
 class ResearchController extends ChangeNotifier {
@@ -17,6 +18,11 @@ class ResearchController extends ChangeNotifier {
   final TickerRepository _tickerRepository;
   final FeedRepository _feedRepository;
 
+  static const Set<FeedSource> _defaultSources = {
+    FeedSource.googleNews,
+    FeedSource.yahooFinance,
+  };
+
   String _query = '';
   List<Company> _searchResults = const [];
   bool _isSearching = false;
@@ -24,6 +30,8 @@ class ResearchController extends ChangeNotifier {
   Company? _selectedCompany;
   List<FeedItem> _allItems = const [];
   bool _isLoadingFeed = false;
+  bool _secLoaded = false;
+  bool _isLoadingSec = false;
   Map<FeedSource, String> _sourceErrors = const {};
   String? _generalError;
 
@@ -41,6 +49,8 @@ class ResearchController extends ChangeNotifier {
   Company? get selectedCompany => _selectedCompany;
   List<FeedItem> get allItems => _allItems;
   bool get isLoadingFeed => _isLoadingFeed;
+  bool get secLoaded => _secLoaded;
+  bool get isLoadingSec => _isLoadingSec;
   Map<FeedSource, String> get sourceErrors => _sourceErrors;
   String? get generalError => _generalError;
 
@@ -123,17 +133,19 @@ class ResearchController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Selects [company], clears suggestions, and fetches its live research feed.
+  /// Selects [company], clears suggestions, and fetches news feeds (SEC on-demand).
   Future<void> selectCompany(Company company) async {
     _selectedCompany = company;
     _query = '${company.ticker} — ${company.name}';
     _searchResults = const [];
     _generalError = null;
     _selectedItem = null;
+    _secLoaded = false;
+    _isLoadingSec = false;
     await refreshFeed();
   }
 
-  /// Reloads the live feed for [selectedCompany].
+  /// Reloads feeds for [selectedCompany] (includes SEC EDGAR only if already loaded).
   Future<void> refreshFeed() async {
     final company = _selectedCompany;
     if (company == null) return;
@@ -144,8 +156,13 @@ class ResearchController extends ChangeNotifier {
     _generalError = null;
     notifyListeners();
 
+    final sources = {..._defaultSources, if (_secLoaded) FeedSource.secEdgar};
+
     try {
-      final result = await _feedRepository.fetchCompanyFeed(company);
+      final result = await _feedRepository.fetchCompanyFeed(
+        company,
+        sources: sources,
+      );
       if (epoch != _feedEpoch) return;
 
       _allItems = result.items;
@@ -159,6 +176,50 @@ class ResearchController extends ChangeNotifier {
     } finally {
       if (epoch == _feedEpoch) {
         _isLoadingFeed = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Fetches SEC EDGAR filings on demand and merges them into the feed.
+  Future<void> loadSecFilings() async {
+    final company = _selectedCompany;
+    if (company == null || _isLoadingSec) return;
+
+    final epoch = _feedEpoch;
+    _isLoadingSec = true;
+    notifyListeners();
+
+    try {
+      final result = await _feedRepository.fetchCompanyFeed(
+        company,
+        sources: const {FeedSource.secEdgar},
+      );
+      if (epoch != _feedEpoch) return;
+
+      final nonSecItems = _allItems
+          .where((item) => item.source != FeedSource.secEdgar)
+          .toList(growable: false);
+      _allItems = FeedDeduplicator.deduplicate([
+        ...nonSecItems,
+        ...result.items,
+      ]);
+
+      final nextErrors = {..._sourceErrors}..remove(FeedSource.secEdgar);
+      nextErrors.addAll(result.sourceErrors);
+      _sourceErrors = Map.unmodifiable(nextErrors);
+      if (!result.sourceErrors.containsKey(FeedSource.secEdgar)) {
+        _secLoaded = true;
+      }
+    } catch (error) {
+      if (epoch != _feedEpoch) return;
+      _sourceErrors = Map.unmodifiable({
+        ..._sourceErrors,
+        FeedSource.secEdgar: error.toString(),
+      });
+    } finally {
+      if (epoch == _feedEpoch) {
+        _isLoadingSec = false;
         notifyListeners();
       }
     }
@@ -202,6 +263,8 @@ class ResearchController extends ChangeNotifier {
     _generalError = null;
     _selectedItem = null;
     _isLoadingFeed = false;
+    _secLoaded = false;
+    _isLoadingSec = false;
     _query = '';
     _searchResults = const [];
     notifyListeners();

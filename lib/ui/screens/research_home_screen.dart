@@ -4,6 +4,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/sources/bundled_tickers.dart';
 import '../../domain/models/company.dart';
 import '../../domain/models/feed_item.dart';
+import '../../domain/models/feed_source.dart';
+import '../../domain/models/research_tag.dart';
 import '../../state/research_controller.dart';
 import '../widgets/company_header_card.dart';
 import '../widgets/company_search_bar.dart';
@@ -115,7 +117,10 @@ class ResearchHomeScreen extends StatelessWidget {
             company: company,
             itemCount: items.length,
             isLoading: controller.isLoadingFeed,
+            secLoaded: controller.secLoaded,
+            isLoadingSec: controller.isLoadingSec,
             onRefresh: controller.refreshFeed,
+            onLoadSecFilings: controller.loadSecFilings,
           ),
         ),
         const SizedBox(height: 8),
@@ -187,13 +192,18 @@ class ResearchHomeScreen extends StatelessWidget {
           children: [
             CircularProgressIndicator(),
             SizedBox(height: 12),
-            Text('Fetching Google News, Yahoo Finance, and SEC EDGAR…'),
+            Text('Fetching Google News and Yahoo Finance…'),
           ],
         ),
       );
     }
 
     if (items.isEmpty) {
+      final needsSecLoad =
+          !controller.secLoaded &&
+          (controller.selectedSources.contains(FeedSource.secEdgar) ||
+              controller.selectedTags.contains(ResearchTag.secFiling));
+
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -207,12 +217,23 @@ class ResearchHomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                controller.hasActiveFilters
+                needsSecLoad
+                    ? 'SEC EDGAR filings are loaded on demand to save proxy requests.'
+                    : controller.hasActiveFilters
                     ? 'No items match your active filters.'
                     : 'No research items found for this company yet.',
                 textAlign: TextAlign.center,
               ),
-              if (controller.hasActiveFilters) ...[
+              if (needsSecLoad) ...[
+                const SizedBox(height: 12),
+                FilledButton.tonalIcon(
+                  onPressed: controller.isLoadingSec
+                      ? null
+                      : controller.loadSecFilings,
+                  icon: const Icon(Icons.account_balance_outlined, size: 18),
+                  label: const Text('Load SEC Filings'),
+                ),
+              ] else if (controller.hasActiveFilters) ...[
                 const SizedBox(height: 12),
                 FilledButton.tonal(
                   onPressed: controller.clearFilters,
